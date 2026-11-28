@@ -148,7 +148,7 @@ function watchNotes(channel) {
     world.channel.compact()
     check('scene A: the checkpoint ask reaches the fork', await settled(() => world.record.steers.length > 0, { stepMs: 5 }))
     const steer = world.record.steers[0]?.text ?? ''
-    check('scene A: the ask names the marker, not a deadline', steer.includes('RP_DONE') && steer.includes('Чекпоинт restruct-plan'), steer.slice(0, 60))
+    check('scene A: the ask names the marker, not a deadline', steer.includes('RP_DONE') && steer.includes('Контрольная точка restruct-plan'), steer.slice(0, 60))
     check('scene A: the ask lands while the fork is still running', world.record.steers[0]?.disposed === 0, String(world.record.steers[0]?.disposed))
     check('scene A: the ask repeats', await settled(() => world.record.steers.length >= 2, { stepMs: 5 }), String(world.record.steers.length))
     check('scene A: the stall window stops a silent fork', await settled(() => world.record.disposed > 0))
