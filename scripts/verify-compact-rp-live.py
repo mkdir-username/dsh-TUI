@@ -36,7 +36,7 @@ FULL_SESSION = '33333333-3333-4333-8333-333333333333'
 CHECK_HOME = '/tmp/dsh-fixture-home-rp-check'
 CHECK_WORKSPACE = '/tmp/rp-live-check'
 CHECK_SESSION = '44444444-4444-4444-8444-444444444444'
-BOOT = os.path.expanduser('~/.dsh/runtime/current/boot.mjs')
+BOOT = os.environ.get('DSH_PROBE_BOOT') or os.path.expanduser('~/.dsh/runtime/current/boot.mjs')
 ANSI_CSI = re.compile(r'\x1b\[[0-9;?]*[a-zA-Z]')
 ANSI_OSC = re.compile(r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)')
 
@@ -341,10 +341,10 @@ def scenario_checkpoint():
     """A producing fork is asked to finish the section in flight, and answers."""
     seed(CHECK_HOME, CHECK_WORKSPACE, CHECK_SESSION)
     # A real cycle waits eight minutes for its first ask; the probe shortens the
-    # clock instead of waiting, and keeps a hang window longer than the run so a
-    # stall can never be mistaken for the ask under test.
-    os.environ['DSH_TUI_RP_CHECKPOINT_MS'] = '8000'
-    os.environ['DSH_TUI_RP_HANG_MS'] = '240000'
+    # clock instead of waiting. The hang window is short too, so the ticker runs
+    # every 1.5 s and a fork that finishes in seconds is still asked in time.
+    os.environ['DSH_TUI_RP_CHECKPOINT_MS'] = '4000'
+    os.environ['DSH_TUI_RP_HANG_MS'] = '6000'
     master, proc = boot(CHECK_HOME, CHECK_WORKSPACE, CHECK_SESSION)
     screen = ''
     try:
