@@ -33,6 +33,9 @@ SESSION = '22222222-2222-4222-8222-222222222222'
 FULL_HOME = '/tmp/dsh-fixture-home-rp-full'
 FULL_WORKSPACE = '/tmp/rp-live-full'
 FULL_SESSION = '33333333-3333-4333-8333-333333333333'
+CHECK_HOME = '/tmp/dsh-fixture-home-rp-check'
+CHECK_WORKSPACE = '/tmp/rp-live-check'
+CHECK_SESSION = '44444444-4444-4444-8444-444444444444'
 BOOT = os.path.expanduser('~/.dsh/runtime/current/boot.mjs')
 ANSI_CSI = re.compile(r'\x1b\[[0-9;?]*[a-zA-Z]')
 ANSI_OSC = re.compile(r'\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)')
@@ -171,7 +174,10 @@ def provider_env():
 
 
 def boot(home, workspace, session):
-    env = {**os.environ, 'DSH_HOME': home, 'TERM': 'xterm-256color'}
+    # The resume target is read from ~/.dsh-tui, not from DSH_HOME, so the real
+    # home would hand the fixture TUI a live conversation (J0070). Pointing HOME
+    # at the fixture keeps the seeded session the only one it can pick.
+    env = {**os.environ, 'DSH_HOME': home, 'HOME': home, 'TERM': 'xterm-256color'}
     for key, value in provider_env().items():
         env.setdefault(key, value)
     env.pop('DSH_DEEPSEEK_APPROVED', None)
@@ -331,15 +337,61 @@ def scenario_full():
         os.close(master)
 
 
+def scenario_checkpoint():
+    """A producing fork is asked to finish the section in flight, and answers."""
+    seed(CHECK_HOME, CHECK_WORKSPACE, CHECK_SESSION)
+    # A real cycle waits eight minutes for its first ask; the probe shortens the
+    # clock instead of waiting, and keeps a hang window longer than the run so a
+    # stall can never be mistaken for the ask under test.
+    os.environ['DSH_TUI_RP_CHECKPOINT_MS'] = '8000'
+    os.environ['DSH_TUI_RP_HANG_MS'] = '240000'
+    master, proc = boot(CHECK_HOME, CHECK_WORKSPACE, CHECK_SESSION)
+    screen = ''
+    try:
+        ready, screen = wait_for(master, screen, '❯', 40)
+        check('checkpoint: the TUI reaches its composer', ready, screen[-600:])
+        if not ready:
+            print(plain(screen)[-4_000:])
+            return
+        os.write(master, b'/compact\n')
+        stage, screen = wait_for(master, screen, 'restruct-plan', 30)
+        check('checkpoint: the stage is visible', stage, screen[-600:])
+        note, screen = wait_for(master, screen, 'checkpoint: finish the section in flight', 150)
+        check('checkpoint: the ask is visible in the row', note, screen[-900:])
+        steered = []
+        deadline = time.time() + 240
+        while time.time() < deadline:
+            screen = pump(master, screen, 2)
+            steered = [event.get('type')
+                       for _, events in children_of(CHECK_HOME, CHECK_WORKSPACE, CHECK_SESSION)
+                       for event in own_events(events)
+                       if 'Контрольная точка restruct-plan' in json.dumps(event, ensure_ascii=False)]
+            if steered:
+                break
+        check('checkpoint: the fork received the steer', bool(steered), steered[-4:])
+    finally:
+        os.environ.pop('DSH_TUI_RP_CHECKPOINT_MS', None)
+        os.environ.pop('DSH_TUI_RP_HANG_MS', None)
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except OSError:
+            pass
+        proc.wait(timeout=10)
+        os.close(master)
+
+
 def main():
     if not os.path.exists(BOOT):
         print('SKIP: %s отсутствует — сначала dsh-runtime prepare' % BOOT)
         return 0
     only = sys.argv[1] if len(sys.argv) > 1 else ''
-    if only != '--full':
-        scenario_cancel()
-    if only != '--cancel':
-        scenario_full()
+    if only == '--checkpoint':
+        scenario_checkpoint()
+    else:
+        if only != '--full':
+            scenario_cancel()
+        if only != '--cancel':
+            scenario_full()
     print('live compact-rp probe OK' if not FAILURES else 'live compact-rp probe FAILED (%d)' % len(FAILURES))
     return 0 if not FAILURES else 1
 
