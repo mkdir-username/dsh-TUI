@@ -38,6 +38,8 @@ export class SubagentActivityStore {
   private sessionToAgent = new Map<unknown, string>()
   private listeners = new Set<() => void>()
   private streams = new Map<string, AssistantOutputStream>()
+  /** Monotone per-child event count: the buffer lengths saturate, this does not. */
+  private ticks = new Map<string, number>()
   /** 会话级 durable usage 费用桶，key = `${provider}\u0000${model}`。 */
   private costByModel = new Map<string, SubagentCostEntry>()
   /** 非官方 provider / 未收录模型的用量副本（只展示 token，不计金额）。 */
@@ -354,6 +356,7 @@ export class SubagentActivityStore {
   }
 
   onSessionEvent(agentId: string, event: unknown): void {
+    this.ticks.set(agentId, (this.ticks.get(agentId) ?? 0) + 1)
     if (!event || typeof event !== 'object') return
     const ev = event as { type?: string; seq?: number; time?: unknown; data?: any }
     const data = ev.data ?? {}
@@ -570,6 +573,7 @@ export class SubagentActivityStore {
    * session-scoped cost buckets reset with them. */
   reset(): void {
     this.states.clear()
+    this.ticks.clear()
     this.sessionToAgent.clear()
     this.streams.clear()
     this.costByModel.clear()
@@ -584,9 +588,13 @@ export class SubagentActivityStore {
    *  the child has produced nothing yet — a fork still waiting for its first
    *  token, which the status row must name instead of looking hung. */
   activity(agentId: string): number {
+    return this.ticks.get(agentId) ?? 0
+  }
+
+  /** A tool call is in flight: silence is work, not a stall. */
+  busy(agentId: string): boolean {
     const state = this.states.get(agentId)
-    if (state === undefined) return 0
-    return state.toolCalls.length + state.outputEvents.length + (state.tokens === undefined ? 0 : 1)
+    return state?.toolCalls.some(tool => tool.status === 'running') === true
   }
 
   snapshot(): SubagentState[] { return Array.from(this.states.values()).map(state => ({ ...state, output: [...state.output], outputEvents: [...state.outputEvents], toolCalls: state.toolCalls.map(tool => ({ ...tool })), tokens: state.tokens ? { ...state.tokens } : undefined, settledRuns: state.settledRuns?.map(run => ({ ...run })) })) }

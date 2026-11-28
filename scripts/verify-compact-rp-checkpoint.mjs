@@ -88,7 +88,10 @@ async function makeWorld(scene, { sendMessage = true } = {}) {
     },
   }
   if (sendMessage) {
-    subagents.sendMessage = async (_sender, id, content) => {
+    subagents.sendMessage = async (_sender, id, content, options) => {
+      // The host dereferences options.signal on the first line: a steer without
+      // it throws there and dies in the caller's catch.
+      if (options?.signal === undefined) throw new Error('sendMessage: options.signal is required')
       record.steers.push({ id, text: content.map(part => part.text ?? '').join('\n'), disposed: record.disposed })
       return { messageId: `m-${record.steers.length}` }
     }

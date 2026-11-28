@@ -113,6 +113,8 @@ export function createManualCompaction(
     /** Park every model-bound line while the cycle runs (the shared hold). */
     /** Observed child output count: zero means the fork has not produced a token yet. */
     childActivity?(childId: string): number
+    /** A tool call of the child is still running: silence is work, not a stall. */
+    childBusy?(childId: string): boolean
     holdCompact?(scope: { readonly agentId: string; readonly generation: number }): number
     /** Cycle finished: hand the parked lines over in order. */
     releaseCompact?(): void
@@ -349,7 +351,7 @@ export function createManualCompaction(
       const requestCheckpoint = (id: string): void => {
         const send = subagents.sendMessage
         if (typeof send !== 'function') return
-        void send.call(subagents, agent, id, [{ type: 'text', text: RP_CHECKPOINT_NOTE }])
+        void send.call(subagents, agent, id, [{ type: 'text', text: RP_CHECKPOINT_NOTE }], { signal })
           .then(() => { showNote('checkpoint') })
           .catch(() => {})
       }
@@ -370,6 +372,7 @@ export function createManualCompaction(
         // that is only thinking looks like a child that is not producing — the
         // window is sized for that and the row names the wait from ten seconds.
         watchTimer = setInterval(() => {
+          if (deps.childBusy?.(childId) === true) { lastActivityAt = Date.now(); return }
           const current = produced()
           const tick = forkTick({
             current,

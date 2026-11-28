@@ -754,6 +754,7 @@ export function attachDshExtensions(
     withDecisionPending: core.input.withDecisionPending,
     notify,
     childActivity: childId => subagentProjection.store.activity(childId),
+    childBusy: childId => subagentProjection.store.busy(childId),
     // Input queue of the manual /compact cycle.
     holdCompact: scope => core.input.holdCompactInputs(scope),
     releaseCompact: () => core.input.queueUserMessages(),
