@@ -833,44 +833,60 @@ function screenBottom(chat) {
   }
 }
 
-// ==== A silent fork is named, then its budget stops it =====================
+// ==== A silent fork is named, then its stall stops it ======================
 {
   const fork = holdRestructPlan({ child: true })
-  const { channel, compaction } = assemble('hang-until-abort', [], fork.service)
+  const { channel, compaction } = assemble('hang-until-stall', [], fork.service)
   const realSetTimeout = globalThis.setTimeout
+  const realSetInterval = globalThis.setInterval
+  const realNow = Date.now
   const timers = new Map()
+  const ticks = []
+  let now = realNow()
   globalThis.setTimeout = ((callback, ms, ...args) => {
-    if (ms === 10_000 || ms === 480_000 || ms === 720_000) {
+    if (ms === 10_000) {
       timers.set(ms, callback)
       return { unref() {} }
     }
     return realSetTimeout(callback, ms, ...args)
   })
+  // The stall watchdog is one interval; every other interval keeps running.
+  globalThis.setInterval = ((callback, ms, ...args) => {
+    if (ms === 30_000) {
+      ticks.push(callback)
+      return { unref() {} }
+    }
+    return realSetInterval(callback, ms, ...args)
+  })
+  Date.now = () => now
   try {
     channel.compact()
-    check('budget: the fork starts with no output', await settle(() => fork.requests.length === 1))
-    check('budget: the row stays silent inside the note window', channel.manualCompactionStage?.note === undefined)
+    check('stall: the fork starts with no output', await settle(() => fork.requests.length === 1))
+    check('stall: the row stays silent inside the note window', channel.manualCompactionStage?.note === undefined)
     timers.get(10_000)?.()
     await new Promise(resolve => setImmediate(resolve))
-    check('budget: ten silent seconds are named as a model wait',
+    check('stall: ten silent seconds are named as a model wait',
       channel.manualCompactionStage?.phase === 'restruct-plan' && channel.manualCompactionStage?.note === 'model-wait',
       JSON.stringify(channel.manualCompactionStage))
-    // This host mounts no `sendMessage`: the soft mark cannot steer, so the
-    // hard mark is what the user sees. The stop is named, and the compaction
-    // still runs on the plan written so far instead of cancelling the cycle.
-    timers.get(720_000)?.()
+    // The stop is not a clock: the tick sees the same output count after the
+    // window passed. The row names it, and the compaction still runs on the
+    // plan written so far instead of cancelling the cycle.
+    now += 720_000
+    ticks.forEach(tick => tick())
     // The abort rejection settles on a microtask; let it reach the catch
     // before the real clock returns to the process.
     await new Promise(resolve => setImmediate(resolve))
     globalThis.setTimeout = realSetTimeout
-    check('budget: the hard mark stops the fork and the compaction still runs',
+    check('stall: the stall stops the fork and the compaction still runs',
       await settle(() => compaction.calls.length === 1 && channel.manualCompactionStage?.phase === 'finalizing', { timeoutMs: 4000 }),
       JSON.stringify(channel.notifications.slice(-2)))
-    check('budget: the warning says the compaction continues',
-      channel.notifications.some(note => note.text.includes('бюджет restruct-plan') && note.text.includes('сжатие продолжается') && note.color === 'warning'),
+    check('stall: the warning names the absence of output',
+      channel.notifications.some(note => note.text.includes('не подавал признаков работы') && note.text.includes('сжатие продолжается') && note.color === 'warning'),
       JSON.stringify(channel.notifications.slice(-2)))
   } finally {
     globalThis.setTimeout = realSetTimeout
+    globalThis.setInterval = realSetInterval
+    Date.now = realNow
     fork.finish(rpDone)
     channel.releaseContributions()
   }

@@ -633,9 +633,9 @@ export interface ManualCompactionStage {
   readonly startedAt: number
   /** The status row can stop the whole cycle (Esc / Ctrl+C), not only the summary. */
   readonly cancellable?: boolean
-  /** What the row says below the phase: a fork that produced no token yet, or
-   *  the fork's time budget (soft = asked to wrap up, hard = stopping). */
-  readonly note?: 'model-wait' | 'budget-soft' | 'budget-hard'
+  /** What the row says below the phase: a fork that produced no token yet, the
+   *  checkpoint ask, or a fork that stopped producing (stalled). */
+  readonly note?: 'model-wait' | 'checkpoint' | 'stalled'
 }
 
 /**

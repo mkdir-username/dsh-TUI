@@ -85,8 +85,8 @@ export function CompactionStatusRow({
   const noteOf = (note: string | undefined): string | undefined => {
     switch (note) {
       case 'model-wait': return t('compact-phase-model-wait')
-      case 'budget-soft': return t('compact-phase-budget-soft')
-      case 'budget-hard': return t('compact-phase-budget-hard')
+      case 'checkpoint': return t('compact-phase-checkpoint')
+      case 'stalled': return t('compact-phase-stalled')
       default: return undefined
     }
   }

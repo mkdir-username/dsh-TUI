@@ -16,8 +16,8 @@ interface ManualCompaction {
 }
 
 /** Who aborted the cycle's preparation: the notice must name the sender, or a
- *  cancelled fork reads as a crash. A spent fork budget is not one of these:
- *  it stops the fork but lets the compaction continue on the plan written so
+ *  cancelled fork reads as a crash. A stalled fork is not one of these: the
+ *  watchdog stops it and lets the compaction continue on the plan written so
  *  far, so it never reaches this list. */
 type AbortSource = 'user' | 'switch' | 'disposed'
 
@@ -49,7 +49,8 @@ interface SubagentsService {
     readonly delivery: 'caller'
   }): Promise<{ readonly result: Promise<RestructPlanResult>; readonly dispose?: () => Promise<void> }>
   /** Best-effort steer to a direct continuable child (host 0.2+). Nullish on an
-   *  older host: the budget then keeps only its stop, without the wrap-up. */
+   *  older host: the fork gets no checkpoint ask, while the hang watchdog still
+   *  applies. */
   sendMessage?(sender: Agent, targetId: string, content: ReadonlyArray<{ readonly type: 'text'; readonly text: string }>, options?: { readonly signal?: AbortSignal }): Promise<{ readonly messageId: string }>
 }
 
@@ -78,6 +79,29 @@ const heldCompactionAgent = (agent: Agent, signal: AbortSignal): Agent => new Pr
  * by `/bg`. `settle` aborts the transaction of the FOREGROUND binding — the
  * session a switch is leaving — so returning to a compacting background session
  * keeps it running while navigating to a different one still settles it. */
+/** One tick of the fork's watchdog, pure so the rule stays testable: growing
+ *  output is the only thing that resets the stall window, so a child that keeps
+ *  producing is never stopped however long it works. The checkpoint ask is
+ *  cadence on top of an alive child — it never ends the pass. */
+export interface ForkTickState {
+  readonly current: number
+  readonly lastActivity: number
+  readonly lastActivityAt: number
+  readonly lastAskedAt: number
+  readonly startedAt: number
+  readonly checkpointMs: number
+  readonly checkpointEveryMs: number
+  readonly hangMs: number
+}
+
+export const forkTick = (state: ForkTickState, now: number): { readonly kind: 'activity' | 'stall' | 'ask' | 'wait'; readonly lastActivityAt: number; readonly lastAskedAt: number } => {
+  if (state.current !== state.lastActivity) return { kind: 'activity', lastActivityAt: now, lastAskedAt: state.lastAskedAt }
+  if (now - state.lastActivityAt >= state.hangMs) return { kind: 'stall', lastActivityAt: state.lastActivityAt, lastAskedAt: state.lastAskedAt }
+  if (now - state.startedAt < state.checkpointMs) return { kind: 'wait', lastActivityAt: state.lastActivityAt, lastAskedAt: state.lastAskedAt }
+  if (now - state.lastAskedAt < state.checkpointEveryMs) return { kind: 'wait', lastActivityAt: state.lastActivityAt, lastAskedAt: state.lastAskedAt }
+  return { kind: 'ask', lastActivityAt: state.lastActivityAt, lastAskedAt: now }
+}
+
 export function createManualCompaction(
   ctx: Context,
   state: CompactionState,
@@ -229,25 +253,28 @@ export function createManualCompaction(
     }
     return undefined
   }
-  /** Test seam only: the behavioural budget regression compresses both windows. */
-  const budgetMs = (name: string, fallback: number): number => {
+  /** Test seam only: the behavioural checkpoint regression compresses the windows. */
+  const windowMs = (name: string, fallback: number): number => {
     const raw = Number(process.env[name])
     return Number.isFinite(raw) && raw > 0 ? raw : fallback
   }
-  /** The fork writes the plan section by section, so its clock is a wrap-up,
-   *  not a kill: at eight minutes the child is asked to finish and end with
-   *  RP_DONE, at twelve it is stopped and the compaction continues on the plan
-   *  written so far. The earlier hard caps (fifteen, fifteen, twenty-five
-   *  minutes over 2026-11-26/27) cost work already done and made nothing
-   *  faster; a spent budget degrades the cycle instead of cancelling it. Esc
-   *  still ends the cycle, and a hung model call is ended by the provider's
-   *  own stream idle timeout. */
-  const RP_SOFT_BUDGET_MS = budgetMs('DSH_TUI_RP_SOFT_BUDGET_MS', 8 * 60_000)
-  const RP_HARD_BUDGET_MS = budgetMs('DSH_TUI_RP_HARD_BUDGET_MS', 12 * 60_000)
-  /** The steer must read as a wrap-up, not as a failure: the child answers it
-   *  with the same marker the verdict already accepts. */
-  const RP_BUDGET_NOTE = 'Бюджет restruct-plan: около четырёх минут до остановки. Не начинай новых чтений; допиши разделы по порядку и закончи ответ строкой RP_DONE <slug>.'
-  const RP_PROMPT = 'Пользователь набрал /compact: это его явная команда выполнить restruct-plan сейчас, до сжатия контекста. Ты — форк этой сессии, запущенный TUI, история диалога тебе видна. Первым делом вызови Skill restruct-plan для плана .dev/<slug>/, над которым шла работа. Твоя работа — только документация: единственные файлы, которые ты меняешь, лежат внутри каталога этого плана (.dev/<slug>/). Код, тесты, хуки, реестры и конфиги не правь даже при недоделанной задаче: незавершённое и незакоммиченное опиши в плане, но не доделывай. Любые входящие уведомления о фоновых задачах, делегированиях и незакрытых хвостах этой сессии — не твоя работа: не отвечай на них и не доделывай их. Запиши всё, что знает только диалог: прогресс, грабли, тупики, проверенные факты. Сначала прочитай journal.md каталога плана: что там уже записано, не перепроверяй. Работу разбей до первого чтения: 4–6 разделов плана, по одному предложению о содержимом каждого, и сразу запиши этот скелет. Затем запусти параллельно 2–4 суб-агента (subagent), каждому — один конкретный вопрос на чтение или сверку фактов, с требованием вернуть file:line и без права писать файлы; жди не всех, а первого готового. Пока дети читают, пиши разделы по порядку и вплетай находки сразу. Записи в каталог плана делаешь сам и только сам. Пиши инкрементально, чтобы обрыв не отнял всю работу. У форка есть бюджет: примерно через 8 минут придёт просьба сворачиваться, через 12 он останавливается — к этому моменту каждый готовый раздел уже на диске; на просьбу отвечай сразу, без новых чтений, и выходи RP_DONE <slug>. Перед записью в .dev/ прочитай каталог плана — его сторожит гейт dev-docs. Вопросов не задавай, ответить некому. Ничего не коммить и не пушить. Последней строкой ответа выведи ровно RP_DONE <slug> или RP_SKIP <причина>.'
+  /** The fork writes the plan section by section, so its clock asks for a
+   *  checkpoint and never ends the pass: at eight minutes, and every four
+   *  after that, the child is asked to finish the section in flight and keep
+   *  the finished ones on disk. A child that keeps working is a child doing
+   *  its job; only one that stopped producing — no tool call, no output, no
+   *  token for five minutes — is stopped, and the compaction then runs on the
+   *  plan written so far. The hard caps before it (fifteen, fifteen,
+   *  twenty-five minutes over 2026-11-26/27, then eight and twelve) cost work
+   *  already done and made nothing faster. Esc still ends the cycle, and a
+   *  hung model call is ended by the provider's own stream idle timeout. */
+  const RP_CHECKPOINT_MS = windowMs('DSH_TUI_RP_CHECKPOINT_MS', 8 * 60_000)
+  const RP_CHECKPOINT_EVERY_MS = windowMs('DSH_TUI_RP_CHECKPOINT_EVERY_MS', 4 * 60_000)
+  const RP_HANG_MS = windowMs('DSH_TUI_RP_HANG_MS', 10 * 60_000)
+  /** The steer reads as a checkpoint, not as a stop: the child answers it with
+   *  the marker the verdict already accepts, and keeps the sections on disk. */
+  const RP_CHECKPOINT_NOTE = 'Чекпоинт restruct-plan: допиши раздел, который сейчас в работе, и оставь готовые разделы на диске. Новых чтений не начинай; когда план готов — ответь строкой RP_DONE <slug>.'
+  const RP_PROMPT = 'Пользователь набрал /compact: это его явная команда выполнить restruct-plan сейчас, до сжатия контекста. Ты — форк этой сессии, запущенный TUI, история диалога тебе видна. Первым делом вызови Skill restruct-plan для плана .dev/<slug>/, над которым шла работа. Твоя работа — только документация: единственные файлы, которые ты меняешь, лежат внутри каталога этого плана (.dev/<slug>/). Код, тесты, хуки, реестры и конфиги не правь даже при недоделанной задаче: незавершённое и незакоммиченное опиши в плане, но не доделывай. Любые входящие уведомления о фоновых задачах, делегированиях и незакрытых хвостах этой сессии — не твоя работа: не отвечай на них и не доделывай их. Запиши всё, что знает только диалог: прогресс, грабли, тупики, проверенные факты. Сначала прочитай journal.md каталога плана: что там уже записано, не перепроверяй. Работу разбей до первого чтения: 4–6 разделов плана, по одному предложению о содержимом каждого, и сразу запиши этот скелет. Затем запусти параллельно 2–4 суб-агента (subagent), каждому — один конкретный вопрос на чтение или сверку фактов, с требованием вернуть file:line и без права писать файлы; жди не всех, а первого готового. Пока дети читают, пиши разделы по порядку и вплетай находки сразу. Записи в каталог плана делаешь сам и только сам. Пиши инкрементально, чтобы обрыв не отнял всю работу. Работай чекпоинтами: каждый готовый раздел сразу на диск, чтобы обрыв не отнял написанное. Примерно через 8 минут придёт просьба дописать раздел, который в работе, — отвечай на неё сразу, без новых чтений, и закрывай план строкой RP_DONE <slug>. Перед записью в .dev/ прочитай каталог плана — его сторожит гейт dev-docs. Вопросов не задавай, ответить некому. Ничего не коммить и не пушить. Последней строкой ответа выведи ровно RP_DONE <slug> или RP_SKIP <причина>.'
   /** The row stays silent about the wait until this delay names it. */
   const RP_MODEL_WAIT_NOTE_MS = 10_000
   /** `activation.result` settles only when the child finishes: a fork that hangs
@@ -279,16 +306,17 @@ export function createManualCompaction(
       default: return reason instanceof Error ? reason.message : 'отмена'
     }
   }
-  async function runRestructPlan(ctx: Context, agent: Agent, cycle: CompactCycle, holdSignal?: AbortSignal): Promise<{ ok: true; notice: string; degraded?: boolean } | { ok: false; reason: string }> {
+  async function runRestructPlan(ctx: Context, agent: Agent, cycle: CompactCycle, holdSignal?: AbortSignal): Promise<{ ok: true; notice: string; degraded?: boolean; stalled?: boolean } | { ok: false; reason: string }> {
     const subagents = (ctx.get('subagents') ?? (agent.ctx as Context).get('subagents')) as SubagentsService | undefined
     if (subagents === undefined) return { ok: false, reason: 'compact-rp: сервис subagents не смонтирован. Без restruct-plan: /compact --pure' }
     if (subagents.getProvider('fork') === undefined) return { ok: false, reason: 'compact-rp: провайдер «fork» не смонтирован. Без restruct-plan: /compact --pure' }
-    /** The budget's own controller: its abort stops the fork, not the cycle. */
-    const budget = new AbortController()
+    /** The hang watchdog's own controller: its abort stops a silent fork, not
+     *  the cycle. */
+    const hang = new AbortController()
     const signal = AbortSignal.any([
       deps.owner.signal,
       cycle.preparation.signal,
-      budget.signal,
+      hang.signal,
       ...(holdSignal === undefined ? [] : [holdSignal]),
     ])
     let activation: { readonly result: Promise<RestructPlanResult>; readonly dispose?: () => Promise<void>; readonly childId?: unknown } | undefined
@@ -304,9 +332,9 @@ export function createManualCompaction(
       const produced = (): number => childId === undefined ? 0 : deps.childActivity?.(childId) ?? 0
       let settled = false
       /** The one place that writes the row's note: the model wait never
-       *  overwrites a budget line, while a later budget phase does replace the
-       *  earlier one (soft → hard). */
-      const showNote = (note: 'model-wait' | 'budget-soft' | 'budget-hard'): void => {
+       *  overwrites a checkpoint or a stall line, while a checkpoint replaces
+       *  the wait and a stall replaces both. */
+      const showNote = (note: 'model-wait' | 'checkpoint' | 'stalled'): void => {
         if (settled) return
         if (cycles.get(agent) !== cycle || cycle.stage.phase !== 'restruct-plan') return
         if (note === 'model-wait' && cycle.stage.note !== undefined) return
@@ -315,32 +343,61 @@ export function createManualCompaction(
         state.manualCompactionStage = cycle.stage
         state.emit()
       }
-      /** A steer ends the fork with its written sections intact: the child
-       *  finishes the section in flight at the nearest step boundary instead
-       *  of losing the whole pass to the stop that follows. */
-      const requestWrapUp = (id: string): void => {
+      /** A checkpoint ask never ends the pass: the child finishes the section in
+       *  flight at the nearest step boundary and keeps writing the rest, so the
+       *  plan on disk stays the newest thing it knows. */
+      const requestCheckpoint = (id: string): void => {
         const send = subagents.sendMessage
         if (typeof send !== 'function') return
-        void send.call(subagents, agent, id, [{ type: 'text', text: RP_BUDGET_NOTE }])
-          .then(() => { showNote('budget-soft') })
+        void send.call(subagents, agent, id, [{ type: 'text', text: RP_CHECKPOINT_NOTE }])
+          .then(() => { showNote('checkpoint') })
           .catch(() => {})
       }
+      const startedAt = Date.now()
+      let lastActivity = 0
+      let lastActivityAt = startedAt
+      let lastAskedAt = startedAt
       let noteTimer: ReturnType<typeof setTimeout> | undefined
-      let softTimer: ReturnType<typeof setTimeout> | undefined
-      let hardTimer: ReturnType<typeof setTimeout> | undefined
+      let watchTimer: ReturnType<typeof setInterval> | undefined
       if (childId !== undefined) {
         noteTimer = setTimeout(() => {
           if (produced() > 0) return
           showNote('model-wait')
         }, RP_MODEL_WAIT_NOTE_MS)
-        softTimer = setTimeout(() => { requestWrapUp(childId) }, RP_SOFT_BUDGET_MS)
-        hardTimer = setTimeout(() => {
-          showNote('budget-hard')
-          budget.abort(new Error('restruct-plan budget spent'))
-        }, RP_HARD_BUDGET_MS)
+        // One ticker for both frames: the checkpoint ask is cadence, the stall
+        // is the absence of any produced output for RP_HANG_MS. Output counts a
+        // tool call, a streamed line and the first tokens alike, so a child
+        // that is only thinking looks like a child that is not producing — the
+        // window is sized for that and the row names the wait from ten seconds.
+        watchTimer = setInterval(() => {
+          const current = produced()
+          const tick = forkTick({
+            current,
+            lastActivity,
+            lastActivityAt,
+            lastAskedAt,
+            startedAt,
+            checkpointMs: RP_CHECKPOINT_MS,
+            checkpointEveryMs: RP_CHECKPOINT_EVERY_MS,
+            hangMs: RP_HANG_MS,
+          }, Date.now())
+          if (tick.kind === 'activity') {
+            lastActivity = current
+            lastActivityAt = tick.lastActivityAt
+            return
+          }
+          if (tick.kind === 'stall') {
+            showNote('stalled')
+            hang.abort(new Error('restruct-plan stopped producing output'))
+            return
+          }
+          if (tick.kind === 'ask') {
+            lastAskedAt = tick.lastAskedAt
+            requestCheckpoint(childId)
+          }
+        }, Math.min(30_000, Math.max(50, Math.floor(RP_HANG_MS / 4))))
         noteTimer.unref?.()
-        softTimer.unref?.()
-        hardTimer.unref?.()
+        watchTimer.unref?.()
       }
       try {
         const result = await settledOrAborted(activation.result, signal)
@@ -350,20 +407,20 @@ export function createManualCompaction(
       } finally {
         settled = true
         if (noteTimer !== undefined) clearTimeout(noteTimer)
-        if (softTimer !== undefined) clearTimeout(softTimer)
-        if (hardTimer !== undefined) clearTimeout(hardTimer)
+        if (watchTimer !== undefined) clearInterval(watchTimer)
       }
     } catch (error: unknown) {
-      // The budget stops the fork after the wrap-up steer; the cycle keeps its
-      // plan as written and the compaction still runs. Checked before the
-      // cancel branch because the budget abort also sets `signal.aborted`.
-      if (activation !== undefined && budget.signal.aborted && !cycle.preparation.signal.aborted && !deps.owner.signal.aborted) {
+      // The stall stop is the only one the fork's own watchdog makes: the child
+      // produced nothing for RP_HANG_MS, so the plan on disk is all there is
+      // and the compaction still runs. Checked before the cancel branch because
+      // the stall abort also sets `signal.aborted`.
+      if (activation !== undefined && hang.signal.aborted && !cycle.preparation.signal.aborted && !deps.owner.signal.aborted) {
         void activation.dispose?.().catch(() => {})
-        const minutes = Math.max(1, Math.round(RP_HARD_BUDGET_MS / 60_000))
+        const minutes = Math.max(1, Math.round(RP_HANG_MS / 60_000))
         return {
           ok: true,
-          degraded: true,
-          notice: `compact-rp: бюджет restruct-plan (${minutes} мин) исчерпан — план сохранён в последнем записанном виде, сжатие продолжается`,
+          stalled: true,
+          notice: `compact-rp: форк не подавал признаков работы ${minutes} мин — план сохранён в последнем записанном виде, сжатие продолжается`,
         }
       }
       if (activation !== undefined && signal.aborted) {
@@ -462,7 +519,7 @@ export function createManualCompaction(
             deps.notify(verdict.reason, { color: 'error', timeoutMs: 12000 })
             return
           }
-          deps.notify(verdict.notice, verdict.degraded === true ? { color: 'warning', timeoutMs: 12000 } : undefined)
+          deps.notify(verdict.notice, verdict.degraded === true || verdict.stalled === true ? { color: 'warning', timeoutMs: 12000 } : undefined)
           // A host without runMaintenance: a turn that started while the fork
           // ran still has to finish before the summary. Esc and Ctrl+C hand the
           // key to the running turn first, so this row must not advertise a

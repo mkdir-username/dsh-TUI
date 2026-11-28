@@ -1,21 +1,25 @@
 /**
- * Behavioural check of the restruct-plan time budget: the real Channel through
- * createChannel with fake subagents and a fake compaction engine, plain node
- * against the compiled lib.
+ * Behavioural check of the restruct-plan checkpoint contract: the real Channel
+ * through createChannel with fake subagents and a fake compaction engine, plain
+ * node against the compiled lib.
  *
- * - scene A: the fork never settles — one wrap-up steer at the soft mark, the
- *   hard mark stops it through the budget's own controller, and the compaction
- *   still runs on the plan written so far (a spent budget is not a failed cycle);
- * - scene B: a host without `sendMessage` — the steer is skipped and the stop
- *   still bounds the fork;
- * - scene C: the fork ends with RP_DONE before the soft mark — no steer, no
- *   stop, no budget note.
+ * - scene A: the fork never settles — the checkpoint ask reaches it while it is
+ *   still running and repeats, and only the stall window stops it through the
+ *   watchdog's own controller; the compaction then runs on the plan written so
+ *   far (a stalled fork is not a failed cycle);
+ * - scene B: a host without `sendMessage` — the ask is skipped, the stall still
+ *   stops a fork that produced nothing;
+ * - scene C: the fork ends with RP_DONE before the first ask — no steer, no
+ *   stop, no note;
+ * - scene D: the tick rule itself — a fork that keeps producing is never
+ *   stopped, however long it works; a frozen one stalls exactly at the window.
  *
- * Both windows are compressed through DSH_TUI_RP_SOFT_BUDGET_MS and
- * DSH_TUI_RP_HARD_BUDGET_MS, the seam the channel reads for this regression.
+ * The windows are compressed through DSH_TUI_RP_CHECKPOINT_MS,
+ * DSH_TUI_RP_CHECKPOINT_EVERY_MS and DSH_TUI_RP_HANG_MS, the seam the channel
+ * reads for this regression.
  *
  * Run with plain node after a build:
- *   node scripts/verify-compact-rp-budget.mjs
+ *   node scripts/verify-compact-rp-checkpoint.mjs
  */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,16 +40,19 @@ const JsonlSessionPersistence = 'default' in JsonlSessionPersistenceModule
   ? JsonlSessionPersistenceModule.default
   : JsonlSessionPersistenceModule
 
-const SOFT_MS = 80
-const HARD_MS = 200
-process.env.DSH_TUI_RP_SOFT_BUDGET_MS = String(SOFT_MS)
-process.env.DSH_TUI_RP_HARD_BUDGET_MS = String(HARD_MS)
+const CHECKPOINT_MS = 60
+const CHECKPOINT_EVERY_MS = 40
+const HANG_MS = 450
+process.env.DSH_TUI_RP_CHECKPOINT_MS = String(CHECKPOINT_MS)
+process.env.DSH_TUI_RP_CHECKPOINT_EVERY_MS = String(CHECKPOINT_EVERY_MS)
+process.env.DSH_TUI_RP_HANG_MS = String(HANG_MS)
 
-const root = mkdtempSync(join(tmpdir(), 'dsh-tui-rp-budget-'))
+const root = mkdtempSync(join(tmpdir(), 'dsh-tui-rp-checkpoint-'))
 process.env.HOME = root
 process.env.USERPROFILE = root
 process.env.DSH_HOME = join(root, 'home')
 const { createChannel } = await import('../lib/types/dsh-adapter/channel.js')
+const { forkTick } = await import('../lib/types/dsh-adapter/channel/compaction.js')
 
 let failed = 0
 function check(name, ok, extra = '') {
@@ -103,7 +110,7 @@ async function makeWorld(scene, { sendMessage = true } = {}) {
   ctx.provide('subagents', subagents)
   ctx.provide('compaction', compaction)
   const handle = await ctx.agents.create({
-    sessionId: `rp-budget-${scene}`,
+    sessionId: `rp-checkpoint-${scene}`,
     cwd: root,
     agentOptions: { provider: 'scripted', model: 'scripted' },
   })
@@ -139,18 +146,21 @@ function watchNotes(channel) {
   const watch = watchNotes(world.channel)
   try {
     world.channel.compact()
-    check('scene A: the soft mark steers the fork once', await settled(() => world.record.steers.length > 0, { stepMs: 5 }))
+    check('scene A: the checkpoint ask reaches the fork', await settled(() => world.record.steers.length > 0, { stepMs: 5 }))
     const steer = world.record.steers[0]?.text ?? ''
-    check('scene A: the steer names the marker and the budget', steer.includes('RP_DONE') && steer.includes('Бюджет restruct-plan'), steer.slice(0, 60))
-    check('scene A: the steer lands while the fork is still running', world.record.steers[0]?.disposed === 0, String(world.record.steers[0]?.disposed))
-    check('scene A: the hard mark stops the fork', await settled(() => world.record.disposed > 0))
+    check('scene A: the ask names the marker, not a deadline', steer.includes('RP_DONE') && steer.includes('Чекпоинт restruct-plan'), steer.slice(0, 60))
+    check('scene A: the ask lands while the fork is still running', world.record.steers[0]?.disposed === 0, String(world.record.steers[0]?.disposed))
+    check('scene A: the ask repeats', await settled(() => world.record.steers.length >= 2, { stepMs: 5 }), String(world.record.steers.length))
+    check('scene A: the stall window stops a silent fork', await settled(() => world.record.disposed > 0))
     check('scene A: the fork is stopped once', world.record.disposed === 1, String(world.record.disposed))
-    check('scene A: the compaction still runs after the budget', await settled(() => world.record.compactions === 1))
-    check('scene A: the row names the stop while the compaction runs', await settled(() => watch.notes.has('budget-hard'), { stepMs: 4 }))
-    check('scene A: the row named both budget phases', watch.notes.has('budget-soft'), [...watch.notes].join(','))
+    check('scene A: the compaction still runs after the stall', await settled(() => world.record.compactions === 1))
+    check('scene A: the row names the stall while the compaction runs', await settled(() => watch.notes.has('stalled'), { stepMs: 4 }))
+    check('scene A: the row named the checkpoint first', watch.notes.has('checkpoint'), [...watch.notes].join(','))
+    const steersAtStop = world.record.steers.length
     world.gate.resolve()
     check('scene A: the cycle ends', await settled(() => world.channel.manualCompactionStage === undefined))
-    check('scene A: no second steer after the stop', world.record.steers.length === 1, String(world.record.steers.length))
+    check('scene A: no second stop', world.record.disposed === 1, String(world.record.disposed))
+    check('scene A: the ask stopped with the fork', world.record.steers.length === steersAtStop, `${world.record.steers.length}/${steersAtStop}`)
   } finally {
     watch.stop()
     world.gate.resolve()
@@ -165,10 +175,10 @@ function watchNotes(channel) {
   const watch = watchNotes(world.channel)
   try {
     world.channel.compact()
-    check('scene B: the compaction runs without a steer', await settled(() => world.record.compactions === 1))
-    check('scene B: no steer reaches the fork', world.record.steers.length === 0, String(world.record.steers.length))
-    check('scene B: the hard mark still stops the fork', world.record.disposed === 1, String(world.record.disposed))
-    check('scene B: the row still names the stop', await settled(() => watch.notes.has('budget-hard'), { stepMs: 4 }), [...watch.notes].join(','))
+    check('scene B: the compaction runs without an ask', await settled(() => world.record.compactions === 1))
+    check('scene B: no ask reaches the fork', world.record.steers.length === 0, String(world.record.steers.length))
+    check('scene B: the stall still stops a silent fork', world.record.disposed === 1, String(world.record.disposed))
+    check('scene B: the row still names the stall', await settled(() => watch.notes.has('stalled'), { stepMs: 4 }), [...watch.notes].join(','))
   } finally {
     watch.stop()
     world.gate.resolve()
@@ -177,17 +187,17 @@ function watchNotes(channel) {
   }
 }
 
-// ── scene C: the fork finishes before the soft mark ───────────────────────
+// ── scene C: the fork finishes before the first ask ───────────────────────
 {
   const world = await makeWorld('c')
   const watch = watchNotes(world.channel)
   try {
-    world.fork.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'RP_DONE budget-scene' }] })
+    world.fork.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'RP_DONE checkpoint-scene' }] })
     world.channel.compact()
     check('scene C: a completed fork runs the compaction', await settled(() => world.record.compactions === 1))
-    check('scene C: no steer on a completed fork', world.record.steers.length === 0, String(world.record.steers.length))
+    check('scene C: no ask on a completed fork', world.record.steers.length === 0, String(world.record.steers.length))
     check('scene C: no stop on a completed fork', world.record.disposed === 0, String(world.record.disposed))
-    check('scene C: no budget note on a completed fork', watch.notes.size === 0, [...watch.notes].join(','))
+    check('scene C: no note on a completed fork', watch.notes.size === 0, [...watch.notes].join(','))
   } finally {
     watch.stop()
     world.gate.resolve()
@@ -195,6 +205,40 @@ function watchNotes(channel) {
   }
 }
 
+// ── scene D: the tick rule itself ─────────────────────────────────────────
+{
+  const base = {
+    current: 0,
+    lastActivity: 0,
+    lastActivityAt: 0,
+    lastAskedAt: 0,
+    startedAt: 0,
+    checkpointMs: 8 * 60_000,
+    checkpointEveryMs: 4 * 60_000,
+    hangMs: 10 * 60_000,
+  }
+  let state = { ...base }
+  let stalledAt = null
+  let asks = 0
+  // Three hours of a fork that produces one unit a minute: never a stall.
+  for (let t = 30_000; t <= 3 * 60 * 60_000; t += 30_000) {
+    // One produced unit every ninety seconds: real forks alternate work and
+    // thinking, so the ticker also sees ticks where nothing moved.
+    const current = Math.floor(t / 90_000)
+    const tick = forkTick({ ...state, current }, t)
+    if (tick.kind === 'stall') { stalledAt = t; break }
+    if (tick.kind === 'ask') asks += 1
+    state = { ...state, current, lastActivity: current, lastActivityAt: tick.lastActivityAt, lastAskedAt: tick.lastAskedAt }
+  }
+  check('scene D: a producing fork is never stopped', stalledAt === null, stalledAt === null ? '3h' : String(stalledAt))
+  check('scene D: the ask keeps coming on a long pass', asks >= 30, String(asks))
+
+  const frozen = { ...base, current: 5, lastActivity: 5 }
+  check('scene D: a frozen fork is alive until the window', forkTick(frozen, 10 * 60_000 - 1).kind !== 'stall')
+  check('scene D: a frozen fork stalls at the window', forkTick(frozen, 10 * 60_000).kind === 'stall')
+  check('scene D: a late token resets the window', forkTick({ ...frozen, current: 6 }, 9 * 60_000).kind === 'activity')
+}
+
 rmSync(root, { recursive: true, force: true })
-console.log(failed === 0 ? 'compact-rp budget OK' : `compact-rp budget FAILED (${failed})`)
+console.log(failed === 0 ? 'compact-rp checkpoint OK' : `compact-rp checkpoint FAILED (${failed})`)
 process.exit(failed === 0 ? 0 : 1)
