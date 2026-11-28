@@ -52,7 +52,7 @@ process.env.HOME = root
 process.env.USERPROFILE = root
 process.env.DSH_HOME = join(root, 'home')
 const { createChannel } = await import('../lib/types/dsh-adapter/channel.js')
-const { forkTick } = await import('../lib/types/dsh-adapter/channel/compaction.js')
+const { forkTick, busyCheckpoint } = await import('../lib/types/dsh-adapter/channel/compaction.js')
 
 let failed = 0
 function check(name, ok, extra = '') {
@@ -240,6 +240,15 @@ function watchNotes(channel) {
   check('scene D: a frozen fork is alive until the window', forkTick(frozen, 10 * 60_000 - 1).kind !== 'stall')
   check('scene D: a frozen fork stalls at the window', forkTick(frozen, 10 * 60_000).kind === 'stall')
   check('scene D: a late token resets the window', forkTick({ ...frozen, current: 6 }, 9 * 60_000).kind === 'activity')
+}
+
+// ── scene E: a busy fork still gets the cadence ───────────────────────────
+{
+  const base = { startedAt: 0, lastAskedAt: 0, checkpointMs: 8 * 60_000, checkpointEveryMs: 4 * 60_000 }
+  check('scene E: a busy fork is not asked before the window', busyCheckpoint({ ...base, now: 8 * 60_000 - 1 }) === false)
+  check('scene E: a busy fork is asked at the window', busyCheckpoint({ ...base, now: 8 * 60_000 }) === true)
+  check('scene E: the ask repeats only after its interval', busyCheckpoint({ ...base, now: 11 * 60_000, lastAskedAt: 8 * 60_000 }) === false)
+  check('scene E: a long busy pass keeps asking', busyCheckpoint({ ...base, now: 30 * 60_000, lastAskedAt: 26 * 60_000 }) === true)
 }
 
 rmSync(root, { recursive: true, force: true })

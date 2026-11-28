@@ -94,6 +94,17 @@ export interface ForkTickState {
   readonly hangMs: number
 }
 
+/** The cadence alone, for a child that is still working: a busy fork is asked
+ *  to keep its finished sections on disk, while the stall frame stays silent
+ *  until the work actually stops. */
+export const busyCheckpoint = (state: {
+  readonly now: number
+  readonly startedAt: number
+  readonly lastAskedAt: number
+  readonly checkpointMs: number
+  readonly checkpointEveryMs: number
+}): boolean => state.now - state.startedAt >= state.checkpointMs && state.now - state.lastAskedAt >= state.checkpointEveryMs
+
 export const forkTick = (state: ForkTickState, now: number): { readonly kind: 'activity' | 'stall' | 'ask' | 'wait'; readonly lastActivityAt: number; readonly lastAskedAt: number } => {
   if (state.current !== state.lastActivity) return { kind: 'activity', lastActivityAt: now, lastAskedAt: state.lastAskedAt }
   if (now - state.lastActivityAt >= state.hangMs) return { kind: 'stall', lastActivityAt: state.lastActivityAt, lastAskedAt: state.lastAskedAt }
@@ -372,7 +383,24 @@ export function createManualCompaction(
         // that is only thinking looks like a child that is not producing — the
         // window is sized for that and the row names the wait from ten seconds.
         watchTimer = setInterval(() => {
-          if (deps.childBusy?.(childId) === true) { lastActivityAt = Date.now(); return }
+          // A running tool is progress, not silence: the stall frame has nothing
+          // to check while the child works, but the cadence still applies. A fork
+          // that calls tools back to back used to be skipped on every tick and
+          // never asked to keep a section on disk.
+          if (deps.childBusy?.(childId) === true) {
+            lastActivityAt = Date.now()
+            if (busyCheckpoint({
+              now: Date.now(),
+              startedAt,
+              lastAskedAt,
+              checkpointMs: RP_CHECKPOINT_MS,
+              checkpointEveryMs: RP_CHECKPOINT_EVERY_MS,
+            })) {
+              lastAskedAt = Date.now()
+              requestCheckpoint(childId)
+            }
+            return
+          }
           const current = produced()
           const tick = forkTick({
             current,
