@@ -350,6 +350,7 @@ export function createManualCompaction(
       const showNote = (note: 'model-wait' | 'checkpoint' | 'stalled'): void => {
         if (settled) return
         if (cycles.get(agent) !== cycle || cycle.stage.phase !== 'restruct-plan') return
+        if (cycle.stage.note === 'stalled') return
         if (note === 'model-wait' && cycle.stage.note !== undefined) return
         cycle.stage = { ...cycle.stage, note }
         if (deps.agent() !== agent) return
@@ -383,24 +384,11 @@ export function createManualCompaction(
         // that is only thinking looks like a child that is not producing — the
         // window is sized for that and the row names the wait from ten seconds.
         watchTimer = setInterval(() => {
+          const now = Date.now()
+          const busy = deps.childBusy?.(childId) === true
           // A running tool is progress, not silence: the stall frame has nothing
-          // to check while the child works, but the cadence still applies. A fork
-          // that calls tools back to back used to be skipped on every tick and
-          // never asked to keep a section on disk.
-          if (deps.childBusy?.(childId) === true) {
-            lastActivityAt = Date.now()
-            if (busyCheckpoint({
-              now: Date.now(),
-              startedAt,
-              lastAskedAt,
-              checkpointMs: RP_CHECKPOINT_MS,
-              checkpointEveryMs: RP_CHECKPOINT_EVERY_MS,
-            })) {
-              lastAskedAt = Date.now()
-              requestCheckpoint(childId)
-            }
-            return
-          }
+          // to check while the child works.
+          if (busy) lastActivityAt = now
           const current = produced()
           const tick = forkTick({
             current,
@@ -408,22 +396,31 @@ export function createManualCompaction(
             lastActivityAt,
             lastAskedAt,
             startedAt,
-            checkpointMs: RP_CHECKPOINT_MS,
+            checkpointMs: Number.POSITIVE_INFINITY,
             checkpointEveryMs: RP_CHECKPOINT_EVERY_MS,
             hangMs: RP_HANG_MS,
-          }, Date.now())
+          }, now)
           if (tick.kind === 'activity') {
             lastActivity = current
             lastActivityAt = tick.lastActivityAt
-            return
           }
           if (tick.kind === 'stall') {
+            if (busy) return
             showNote('stalled')
             hang.abort(new Error('restruct-plan stopped producing output'))
             return
           }
-          if (tick.kind === 'ask') {
-            lastAskedAt = tick.lastAskedAt
+          // The ask is cadence, not a symptom: it fires on the clock whatever the
+          // child is doing — streaming, calling a tool, or already thinking. Only
+          // the stall above waits for silence.
+          if (busyCheckpoint({
+            now,
+            startedAt,
+            lastAskedAt,
+            checkpointMs: RP_CHECKPOINT_MS,
+            checkpointEveryMs: RP_CHECKPOINT_EVERY_MS,
+          })) {
+            lastAskedAt = now
             requestCheckpoint(childId)
           }
         }, Math.min(30_000, Math.max(50, Math.floor(RP_HANG_MS / 4))))
