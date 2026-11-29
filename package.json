@@ -260,6 +260,7 @@
     "verify:adapter-slices": "node --import tsx/esm scripts/verify-adapter-slices.ts",
     "verify:channel-ui": "node --import tsx/esm scripts/verify-channel-ui.ts",
     "verify:projection-golden": "node --import tsx/esm scripts/verify-projection-golden.ts",
+    "verify:dsh-notices": "node --import tsx/esm scripts/verify-dsh-notices.ts",
     "verify:dsh-translate": "node --import tsx/esm scripts/verify-dsh-translate.ts",
     "verify:agent-domain": "node --import tsx/esm scripts/verify-agent-domain.ts",
     "verify:codex-contract": "node --import tsx/esm scripts/verify-codex-contract.ts",
