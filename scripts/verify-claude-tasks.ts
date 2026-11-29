@@ -133,11 +133,11 @@ async function feed(name: string, session: Awaited<ReturnType<typeof openClaudeS
       if (!checkedLevel && msg.type === 'system' && msg.subtype === 'background_tasks_changed' && (msg.tasks as unknown[]).length === 0) {
         checkedLevel = true
         check('the level drops it before its bookend: settled at once (inferred, no toast), the chip is gone', await settled(() => live(channel).length === 0) && channel.backgroundJobs[0]!.detail === t('jobs-detail-unknown')
-          && !channel.notifications.some(item => item.text.startsWith('Background job')), channel.backgroundJobs[0])
+          && !channel.notifications.some(item => /^(?:Finished|Failed|Stopped):/.test(item.text)), channel.backgroundJobs[0])
       }
     })
     check('the bookend wins over the inferred end: completed, its exit code as the (short) detail, one toast', await settled(() => channel.backgroundJobs[0]?.status === 'completed') && channel.backgroundJobs[0]!.detail === 'exit code: 0'
-      && channel.notifications.filter(item => item.text.startsWith('Background job completed')).length === 1, { job: channel.backgroundJobs[0], toasts: channel.notifications.map(item => item.text) })
+      && channel.notifications.filter(item => item.text.startsWith('Finished:') && item.text.includes('Wait 3s')).length === 1, { job: channel.backgroundJobs[0], toasts: channel.notifications.map(item => item.text) })
     check('the card settled with it', jobRows(channel)[0]?.job?.status === 'completed')
     check('the report started the CLI\'s notification turn (a notice, no user bubble)', channel.rows.some(row => row.kind === 'notice' && row.text === claudeText('claude-notification-turn')) && channel.rows.filter(row => row.kind === 'user').length === 1)
     check('a job is never a subagent', channel.subagents.length === 0 && !channel.rows.some(row => row.kind === 'subagent'))
@@ -190,7 +190,7 @@ async function feed(name: string, session: Awaited<ReturnType<typeof openClaudeS
     check('kill → stopTask(id); true while it runs', channel.jobControl.kill('j1') && await settled(() => query.calls.some(call => call.method === 'stopTask' && call.args[0] === 'j1')))
     query.emit({ type: 'system', subtype: 'task_updated', task_id: 'j1', patch: { status: 'killed' } })
     query.emit({ type: 'system', subtype: 'task_notification', task_id: 'j1', tool_use_id: 'c1', status: 'stopped', output_file: '', summary: 'Background command "sleep 100" was stopped' })
-    check('the stopped report settles it killed, one toast', await settled(() => channel.backgroundJobs.find(job => job.id === 'j1')?.status === 'killed') && channel.notifications.filter(item => item.text.startsWith('Background job killed')).length === 1)
+    check('the stopped report settles it killed, one toast', await settled(() => channel.backgroundJobs.find(job => job.id === 'j1')?.status === 'killed') && channel.notifications.filter(item => item.text.startsWith('Stopped:')).length === 1)
     check('a settled job cannot be killed again (nothing asked)', !channel.jobControl.kill('j1') && query.calls.filter(call => call.method === 'stopTask').length === 1)
     // Replace: the level now lists only j3, so j2 is gone without a bookend.
     query.emit({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'j3', task_type: 'local_bash', description: 'c' }] })
@@ -200,7 +200,7 @@ async function feed(name: string, session: Awaited<ReturnType<typeof openClaudeS
     check('… back in the level, it runs again', await settled(() => channel.backgroundJobs.find(job => job.id === 'j2')?.status === 'running') && channel.backgroundJobs.find(job => job.id === 'j2')?.detail === undefined)
     query.emit({ type: 'system', subtype: 'background_tasks_changed', tasks: [] })
     query.emit({ type: 'system', subtype: 'task_notification', task_id: 'j2', tool_use_id: 'c2', status: 'failed', output_file: '', summary: 'Background command "sleep 200" failed with exit code 1' })
-    check('a real failure after an inferred end is the outcome (one toast, its exit code)', await settled(() => channel.backgroundJobs.find(job => job.id === 'j2')?.status === 'failed') && channel.backgroundJobs.find(job => job.id === 'j2')?.detail === 'exit code: 1' && channel.notifications.filter(item => item.text.startsWith('Background job failed')).length === 1)
+    check('a real failure after an inferred end is the outcome (one toast, its exit code)', await settled(() => channel.backgroundJobs.find(job => job.id === 'j2')?.status === 'failed') && channel.backgroundJobs.find(job => job.id === 'j2')?.detail === 'exit code: 1' && channel.notifications.filter(item => item.text.startsWith('Failed:')).length === 1)
     check('j3 never reported: settled as unknown, no toast', channel.backgroundJobs.find(job => job.id === 'j3')?.status === 'killed' && channel.backgroundJobs.find(job => job.id === 'j3')?.detail === t('jobs-detail-unknown') && !channel.notifications.some(item => item.text.includes('sleep 300')))
   } finally {
     channel.releaseContributions()

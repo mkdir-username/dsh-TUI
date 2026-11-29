@@ -167,7 +167,7 @@ async function mount(harness: ReturnType<typeof makeHarness>, channel: Record<st
 let notices: string[] = []
 
 /** Mount one transcript state, press Ctrl+B once, report what the key did. */
-async function press(rows: readonly unknown[], jobControl: unknown, parked: { callId: string; command: string } | null = { callId: 'call-1', command: 'bats suite.bats' }, layout: { cols?: number; rows?: number; fullscreen?: boolean } = {}, resetPanel = true, taps = 1, bytes = CTRL_B) {
+async function press(rows: readonly unknown[], jobControl: unknown, parked: { callId: string; command: string } | null = { callId: 'call-1', command: 'bats suite.bats' }, layout: { cols?: number; rows?: number; fullscreen?: boolean } = {}, resetPanel = true, taps = 1, bytes = CTRL_B, overrides: Record<string, unknown> = {}) {
   notices = []
   const parks: Array<{ callId: string; command: string } | null> = []
   const control = jobControl === 'passthrough'
@@ -175,7 +175,7 @@ async function press(rows: readonly unknown[], jobControl: unknown, parked: { ca
     : jobControl
   if (resetPanel) prefs.applySidePanelOpen(false)
   const harness = makeHarness(layout.cols ?? 100, layout.rows ?? 30)
-  const instance = await mount(harness, makeChannel(rows, control), layout.fullscreen === true)
+  const instance = await mount(harness, makeChannel(rows, control, overrides), layout.fullscreen === true)
   // 固定窗:探针 卡片绘制与键盘处理器挂上之间没有可观测完成条件。
   await sleep(120)
   const before = harness.screen()
@@ -330,8 +330,10 @@ const BACKGROUND_CARD = toolRow({
       return park
     },
   }
-  const WAIT_TOAST = t('job-wait-park-started', { id: 'bash-1' })
-  const waiting = await press([WAITING], control)
+  const WAIT_TOAST = t('job-wait-park-started', { title: 'Wait 30s' })
+  const waiting = await press([WAITING], control, undefined, undefined, undefined, undefined, undefined, {
+    backgroundJobs: [{ id: 'bash-1', kind: 'bash', label: 'sleep 30', status: 'running', startedAt: 0, outputLines: [] }],
+  })
   check('a waiting job_output card advertises the background key', waiting.after.includes(HINT), waiting.after.split('\n').find(line => line.includes('job_output')) ?? '')
   check('the key releases the wait first', waits.length === 1 && parks.length === 0, `${waits.length} waits / ${parks.length} parks`)
   check('the wait toast names the job and says nothing more', waiting.notices.length === 1 && waiting.notices[0] === WAIT_TOAST, JSON.stringify(waiting.notices))

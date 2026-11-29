@@ -195,7 +195,7 @@ try {
   check('open: summary line counts running', roster.some(l => l.includes('2 running')), roster.find(l => l.includes('running')) ?? '')
   stdin.write('s')
   await settled(() => attachedContexts.length === 1, { timeout: 4000 })
-  check('send-to-chat: title and summary use localized labels', attachedContexts[0]?.title === 'Background job job-run-1' && attachedContexts[0]?.content.includes('Background job job-run-1 (running)') && attachedContexts[0]?.content.includes('Command: gh run watch 1') && attachedContexts[0]?.content.includes('Output (last 1 lines):'), JSON.stringify(attachedContexts[0]))
+  check('send-to-chat: title and summary use localized labels', attachedContexts[0]?.title === 'Run LLL1' && attachedContexts[0]?.content.includes('Run LLL1 (running)') && attachedContexts[0]?.content.includes('Command: gh run watch 1') && attachedContexts[0]?.content.includes('Output (last 1 lines):'), JSON.stringify(attachedContexts[0]))
   await settled(() => panelStore.get('jobs')?.badge?.level !== 'error', { timeout: 4000 })
   // PanelHost clears the badge on activation (children effects run first, so
   // the host's clear wins that frame); the adapter re-lights running>0 as

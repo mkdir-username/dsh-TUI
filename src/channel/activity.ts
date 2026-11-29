@@ -37,6 +37,7 @@ import type {
 import type { AgentEvent, AgentEventOf, SubagentUsage, TaskStatus } from '../agent/events.js'
 import { foldAgentMessage } from '../agent/messages.js'
 import { t } from '../i18n.js'
+import { describeOperation } from '../jobOperation.js'
 import { formatJobDuration } from './job-format.js'
 import { preview } from './transcript.js'
 import { toolCancellationOf } from './tool-cancel.js'
@@ -621,10 +622,9 @@ export function createActivityProjection(getState: () => ActivityState, deps: Ac
     entry.toasted = true
     deps.notify?.(
       t(status === 'completed' ? 'jobs-toast-completed' : status === 'failed' ? 'jobs-toast-failed' : 'jobs-toast-killed', {
-        id: state.id,
-        label: state.label,
+        title: describeOperation(state),
         duration: formatJobDuration(state),
-        detail: state.detail ?? '',
+        detail: state.detail ?? t('jobs-detail-unknown'),
       }),
       { color: status === 'completed' ? 'success' : status === 'failed' ? 'error' : 'warning', timeoutMs: 6000 },
     )

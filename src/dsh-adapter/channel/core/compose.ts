@@ -690,7 +690,7 @@ export function createCoreChannel(
         const job = activity.job(id)
         if (job === undefined || (job.status !== 'running' && job.status !== 'stopping')) return false
         void tasks.stop(id).then(stopped => {
-          if (!stopped && owner.current()) notify(t('jobs-kill-failed', { id }), { color: 'error', timeoutMs: 6000 })
+          if (!stopped && owner.current()) notify(t('jobs-kill-failed'), { color: 'error', timeoutMs: 6000 })
         }, (error: unknown) => {
           if (owner.current()) notify(t('capability-failed', { name: 'jobs', err: error instanceof Error ? error.message : String(error) }), { color: 'error', timeoutMs: 8000 })
         })

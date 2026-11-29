@@ -3,6 +3,7 @@ import { Box, Text, useAnimationFrame, useTerminalSize, useTheme } from '../ui.j
 import type { Color } from '../ink/styles.js'
 import { formatTokens } from '../terminal-utils/format.js'
 import { t } from '../i18n.js'
+import { describeOperation } from '../jobOperation.js'
 import { applyPluginFieldsOrder, formatContextUsage, DEFAULT_STATUS_BAR, normalizeStatusBar, type StatusBarConfig } from '../tuiDisplayPrefs.js'
 import { estimateSessionCostSnapshotCny, isDeepSeekOfficialProvider } from '../deepseekPricing.js'
 import { formatCostChip, formatUsd, loadFxInfo, loadFxRate } from '../statuslineCost.js'
@@ -1154,7 +1155,7 @@ function buildHoverDetail(
       return (
         <Text wrap="truncate">
           {dim('jobs ')}
-          {shown.map(job => `${job.id} ${job.label} (${formatJobDuration(job)})`).join(' · ')}
+          {shown.map(job => `${describeOperation(job)} (${formatJobDuration(job)})`).join(' · ')}
           {rest > 0 ? ` · +${rest}` : ''}
         </Text>
       )

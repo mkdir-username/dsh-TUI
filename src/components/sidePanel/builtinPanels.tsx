@@ -1,6 +1,7 @@
 /** Register built-in panels in the shared panel store. */
 import React from 'react'
 import { t } from '../../i18n.js'
+import { describeOperation } from '../../jobOperation.js'
 import { GoalTodoPanel, type GoalTodoPanelScrollHandle } from '../GoalTodoPanel.js'
 import { JobsPanel } from '../JobsPanel.js'
 import { SubagentDashboard } from '../SubagentDashboard.js'
@@ -115,7 +116,7 @@ function JobsPanelAdapter({ focused, visible }: PanelProps): React.ReactNode {
         // Stub channels (verify harnesses) have no jobControl — surface
         // the same failure toast as a refused kill instead of throwing.
         if (channel.jobControl?.kill(id) !== true) {
-          channel.notify(t('jobs-kill-failed', { id }), { color: 'error' })
+          channel.notify(t('jobs-kill-failed'), { color: 'error' })
         }
       }}
       onSendToChat={(job) => {
@@ -130,15 +131,16 @@ function JobsPanelAdapter({ focused, visible }: PanelProps): React.ReactNode {
           killed: t('jobs-status-killed'),
         }[job.status]
         const command = job.command !== undefined && job.command !== '' ? job.command : job.label
+        const title = describeOperation(job)
         const summary = [
-          t('jobs-panel-context-heading', { id: job.id, status: statusLabel }),
+          t('jobs-panel-context-heading', { title, status: statusLabel }),
           t('jobs-panel-context-command', { command }),
           lines.length > 0
             ? t('jobs-panel-context-output', { n: Math.min(10, lines.length) }) + '\n' + lines.slice(-10).map(line => line.text).join('\n')
             : t('jobs-panel-context-no-output'),
         ].join('\n')
-        channel.attachContext({ source: 'panel', sourceId: job.id, title: t('jobs-panel-context-title', { id: job.id }), content: summary })
-        channel.notify(t('panel-sent-to-chat', { title: job.id }), { color: 'success' })
+        channel.attachContext({ source: 'panel', sourceId: job.id, title, content: summary })
+        channel.notify(t('panel-sent-to-chat', { title }), { color: 'success' })
       }}
     />
   )

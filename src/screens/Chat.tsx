@@ -1,5 +1,6 @@
 import React from 'react'
 import { t, getLang, setLang, isLang, writeLangPref, readLangPref, subscribeLang, LANGS, type Lang } from '../i18n.js'
+import { describeOperation } from '../jobOperation.js'
 import { checkForTuiUpdate, installedTuiVersion } from '../update.js'
 import { installedKernelVersion } from '../dsh-adapter/contract.js'
 import { readThemePref } from '../themePrefs.js'
@@ -5086,7 +5087,12 @@ export function Chat({
       const parkWait = channel.jobControl?.parkWait
       const released = parkWait === undefined ? null : parkWait.call(channel.jobControl)
       if (released !== null) {
-        channel.notify(t('job-wait-park-started', { id: released.jobId }), { color: 'success', timeoutMs: 5000 })
+        {
+          const parked = (channel.backgroundJobs ?? []).find(job => job.id === released.jobId)
+          channel.notify(t('job-wait-park-started', {
+            title: parked === undefined ? t('job-op-unnamed') : describeOperation(parked),
+          }), { color: 'success', timeoutMs: 5000 })
+        }
         event.stopImmediatePropagation()
         return
       }
@@ -6860,7 +6866,7 @@ export function Chat({
           // Stub channels (verify harnesses) have no jobControl — surface
           // the same failure toast as a refused kill instead of throwing.
           if (channel.jobControl?.kill(id) !== true) {
-            channel.notify(t('jobs-kill-failed', { id }), { color: 'error' })
+            channel.notify(t('jobs-kill-failed'), { color: 'error' })
           }
         }}
       />

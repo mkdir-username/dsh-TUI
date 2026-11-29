@@ -1,6 +1,7 @@
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { markChannelReadDirty } from '../../adapter/channel/read-view.js'
 import { t } from '../../i18n.js'
+import { describeOperation } from '../../jobOperation.js'
 import { BackgroundJobStore, formatJobDuration, type BackgroundJobState, type JobsRuntime } from '../jobs.js'
 import { parkAnyDelegation, parkAnyJobWait, parkAnyToolCall, parkAnyWorkflow } from '../tool-park.js'
 import type { ChannelOwner } from './owner.js'
@@ -121,10 +122,9 @@ export function createJobProjection(
       if (collectedSettles.delete(job.id)) return
       deps.notify(
         t(job.status === 'completed' ? 'jobs-toast-completed' : job.status === 'failed' ? 'jobs-toast-failed' : 'jobs-toast-killed', {
-          id: job.id,
-          label: job.label,
+          title: describeOperation(job),
           duration: formatJobDuration(job),
-          detail: job.detail ?? '',
+          detail: job.detail ?? t('jobs-detail-unknown'),
         }),
         { color: job.status === 'completed' ? 'success' : job.status === 'failed' ? 'error' : 'warning', timeoutMs: 6000 },
       )
@@ -150,7 +150,7 @@ export function createJobProjection(
         return false
       }
       if (job !== undefined && (job.status === 'running' || job.status === 'stopping')) {
-        deps.steer(t('jobs-steer-killed', { id, label: job.label }))
+        deps.steer(t('jobs-steer-killed', { id, title: describeOperation(job) }))
       }
       return true
     },

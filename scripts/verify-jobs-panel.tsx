@@ -309,9 +309,9 @@ const NOW = Date.now()
     jobRows(channel)[0]?.job?.status === 'completed' && jobRows(channel)[0]?.job?.detail === 'exit code: 0',
   ))
   check(
-    'B3 完成 toast 送达（含任务 id）',
+    'B3 完成 toast 送达（按操作名，不含 registry id）',
     await settled(() => channel.notifications.length > noticesBefore
-      && channel.notifications.some(item => item.text.includes('pwsh-1'))),
+      && channel.notifications.some(item => item.text.includes('Watch CI run 42') && !item.text.includes('pwsh-1'))),
     JSON.stringify(channel.notifications.map(item => item.text)),
   )
 
@@ -336,8 +336,8 @@ const NOW = Date.now()
   check('B8 存活任务注册', await settled(() => channel.backgroundJobs.some(job => job.id === 'bash-3')))
   check('B8 存活 kill 返回 true', channel.jobControl.kill('bash-3') === true)
   check(
-    'B8 kill 后 steer 送达模型（含任务 id）',
-    await settled(() => initial.steered.some(text => text.includes('bash-3'))),
+    'B8 kill 后 steer 送达模型（含任务 id 与操作名）',
+    await settled(() => initial.steered.some(text => text.includes('bash-3') && text.includes('Wait 100s'))),
     initial.steered.join('|'),
   )
 
@@ -443,7 +443,7 @@ console.log('--- B2: kernel event bus integration ---')
   })
 
   shots.set('pwsh-7', {
-    id: 'pwsh-7', kind: 'pwsh', label: 'kernel stream', status: 'running', startedAt: NOW,
+    id: 'pwsh-7', kind: 'pwsh', label: 'bun run stream', status: 'running', startedAt: NOW,
     progress: '2/5', output: { total: 0, earliest: 0 },
   })
   for (const listener of listeners) listener({ type: 'registered', job: shots.get('pwsh-7') })
@@ -480,7 +480,7 @@ console.log('--- B2: kernel event bus integration ---')
   )
 
   shots.set('pwsh-7', {
-    id: 'pwsh-7', kind: 'pwsh', label: 'kernel stream', status: 'completed', detail: 'exit code: 0',
+    id: 'pwsh-7', kind: 'pwsh', label: 'bun run stream', status: 'completed', detail: 'exit code: 0',
     startedAt: NOW, finishedAt: Date.now(), output: { total: nextByte, earliest: 0 },
   })
   const notices2 = channel2.notifications.length
@@ -488,7 +488,7 @@ console.log('--- B2: kernel event bus integration ---')
   check(
     'B2d settled 事件 → 完成 toast',
     await settled(() => channel2.notifications.length > notices2
-      && channel2.notifications.some(item => item.text.includes('pwsh-7'))),
+      && channel2.notifications.some(item => item.text.includes('Run stream') && !item.text.includes('pwsh-7'))),
     JSON.stringify(channel2.notifications.map(item => item.text)),
   )
   check(
