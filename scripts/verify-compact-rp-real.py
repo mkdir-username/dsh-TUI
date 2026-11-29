@@ -22,7 +22,8 @@ spec.loader.exec_module(probe)
 
 HOME = os.path.expanduser('~')
 WS = '/tmp/rp-live-real'
-BOOT = os.path.expanduser('~/.dsh/runtime/current/boot.mjs')
+BOOT = os.environ.get('DSH_PROBE_BOOT') or os.path.expanduser('~/.dsh/runtime/current/boot.mjs')
+print(f'boot: {BOOT}', flush=True)
 os.makedirs(os.path.join(WS, '.dev', 'demo'), exist_ok=True)
 open(os.path.join(WS, '.dev', 'demo', 'tasks.md'), 'w').write('# Tasks: demo\n\n- [ ] T1: synthetic plan for the live probe\n')
 open(os.path.join(WS, '.dev', 'demo', 'context.md'), 'w').write('# Context: demo\n\nSynthetic workspace; the probe deletes it.\n')

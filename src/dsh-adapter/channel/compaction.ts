@@ -1,3 +1,6 @@
+import { appendFileSync, mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ManualCompactionStage } from '../../adapter/ports/channel-view.js'
@@ -8,6 +11,21 @@ import { serviceForAgent } from '../presets.js'
 import type { ChannelOwner } from './owner.js'
 import type { ChannelState } from './types.js'
 import { isTokenDelta, tokenDeltaChars } from './usage.js'
+
+/** Temporary diagnosis for the live checkpoint probe (T31): the single file the
+ *  probe looked for never appeared, so every sink that can fail silently is
+ *  written at once. Goes away with the fix that makes the ask visible. */
+const rpTrace = (label: string): void => {
+  const line = `${new Date().toISOString()} ${label}\n`
+  for (const file of [join(homedir(), '.dsh', 'rp-trace.log'), join(process.cwd(), '.rp-trace.log'), '/tmp/dsh-rp-trace.log']) {
+    try {
+      mkdirSync(dirname(file), { recursive: true })
+      appendFileSync(file, line)
+    } catch {
+      // Diagnosis must never change the cycle.
+    }
+  }
+}
 
 interface ManualCompaction {
   controller: AbortController
@@ -320,9 +338,19 @@ export function createManualCompaction(
     }
   }
   async function runRestructPlan(ctx: Context, agent: Agent, cycle: CompactCycle, holdSignal?: AbortSignal): Promise<{ ok: true; notice: string; degraded?: boolean; stalled?: boolean } | { ok: false; reason: string }> {
+    rpTrace('entry')
+    deps.notify('rp-trace: entry', { color: 'warning', timeoutMs: 12_000 })
     const subagents = (ctx.get('subagents') ?? (agent.ctx as Context).get('subagents')) as SubagentsService | undefined
-    if (subagents === undefined) return { ok: false, reason: 'compact-rp: сервис subagents не смонтирован. Без restruct-plan: /compact --pure' }
-    if (subagents.getProvider('fork') === undefined) return { ok: false, reason: 'compact-rp: провайдер «fork» не смонтирован. Без restruct-plan: /compact --pure' }
+    if (subagents === undefined) {
+      rpTrace('subagents:missing')
+      return { ok: false, reason: 'compact-rp: сервис subagents не смонтирован. Без restruct-plan: /compact --pure' }
+    }
+    rpTrace('subagents:present')
+    if (subagents.getProvider('fork') === undefined) {
+      rpTrace('provider:missing')
+      return { ok: false, reason: 'compact-rp: провайдер «fork» не смонтирован. Без restruct-plan: /compact --pure' }
+    }
+    rpTrace('provider:present')
     /** The hang watchdog's own controller: its abort stops a silent fork, not
      *  the cycle. */
     const hang = new AbortController()
@@ -334,6 +362,8 @@ export function createManualCompaction(
     ])
     let activation: { readonly result: Promise<RestructPlanResult>; readonly dispose?: () => Promise<void>; readonly childId?: unknown } | undefined
     try {
+      rpTrace('activation:start')
+      deps.notify('rp-trace: activation start', { color: 'warning', timeoutMs: 12_000 })
       activation = await subagents.startActivation({
         provider: 'fork',
         label: 'restruct-plan',
@@ -341,12 +371,8 @@ export function createManualCompaction(
         signal,
         delivery: 'caller',
       })
-      try {
-        const { appendFileSync } = await import('node:fs')
-        appendFileSync('/tmp/dsh-activation.log', `${new Date().toISOString()} childId=${String((activation as { childId?: unknown }).childId)} keys=${Object.keys(activation).join(',')}\n`)
-      } catch {
-        // Diagnostics must never change the cycle.
-      }
+      rpTrace(`activation:resolved childId=${String((activation as { childId?: unknown }).childId)} keys=${Object.keys(activation).join(',')}`)
+      deps.notify('rp-trace: activation resolved', { color: 'warning', timeoutMs: 12_000 })
       const childId = typeof activation.childId === 'string' ? activation.childId : undefined
       const produced = (): number => childId === undefined ? 0 : deps.childActivity?.(childId) ?? 0
       let settled = false
@@ -367,6 +393,7 @@ export function createManualCompaction(
        *  flight at the nearest step boundary and keeps writing the rest, so the
        *  plan on disk stays the newest thing it knows. */
       const requestCheckpoint = (id: string): void => {
+        rpTrace(`ask:${id}`)
         deps.notify('compact-rp: диагностика — просьба вызвана', { color: 'warning', timeoutMs: 12_000 })
         const send = subagents.sendMessage
         if (typeof send !== 'function') {
@@ -388,6 +415,7 @@ export function createManualCompaction(
       let lastAskedAt = startedAt
       let noteTimer: ReturnType<typeof setTimeout> | undefined
       let watchTimer: ReturnType<typeof setInterval> | undefined
+      let ticks = 0
       if (childId !== undefined) {
         noteTimer = setTimeout(() => {
           if (produced() > 0) return
@@ -405,6 +433,8 @@ export function createManualCompaction(
           // to check while the child works.
           if (busy) lastActivityAt = now
           const current = produced()
+          ticks += 1
+          if (ticks <= 3) rpTrace(`tick:${ticks} busy=${busy} current=${current} lastActivity=${lastActivity}`)
           const tick = forkTick({
             current,
             lastActivity,
@@ -421,6 +451,7 @@ export function createManualCompaction(
           }
           if (tick.kind === 'stall') {
             if (busy) return
+            rpTrace(`stall:busy=${busy} current=${current} lastActivityAt=${lastActivityAt}`)
             showNote('stalled')
             hang.abort(new Error('restruct-plan stopped producing output'))
             return
@@ -446,6 +477,7 @@ export function createManualCompaction(
         const result = await settledOrAborted(activation.result, signal)
         settled = true
         const diagnostic = result.diagnostic ?? await diagnosticOfChild(ctx, activation)
+        rpTrace(`verdict:ok stopReason=${String(result.stopReason)}`)
         return restructPlanVerdict({ ...result, diagnostic })
       } finally {
         settled = true
@@ -453,6 +485,7 @@ export function createManualCompaction(
         if (watchTimer !== undefined) clearInterval(watchTimer)
       }
     } catch (error: unknown) {
+      rpTrace(`catch:${String((error as Error)?.message ?? error)}`)
       deps.notify(`diag activation failed: ${String((error as Error)?.message ?? error)}`, { color: 'warning', timeoutMs: 12_000 })
       // The stall stop is the only one the fork's own watchdog makes: the child
       // produced nothing for RP_HANG_MS, so the plan on disk is all there is
@@ -461,6 +494,7 @@ export function createManualCompaction(
       if (activation !== undefined && hang.signal.aborted && !cycle.preparation.signal.aborted && !deps.owner.signal.aborted) {
         void activation.dispose?.().catch(() => {})
         const minutes = Math.max(1, Math.round(RP_HANG_MS / 60_000))
+        rpTrace('verdict:stall')
         return {
           ok: true,
           stalled: true,
@@ -479,8 +513,7 @@ export function createManualCompaction(
         reason: `compact-rp: restruct-plan не запустился (${error instanceof Error ? error.message : String(error)}). Сжатие остановлено. Без restruct-plan: /compact --pure`,
       }
     }
-  }
-  /** A turn may start while the fork runs: the compaction waits for idle
+  }  /** A turn may start while the fork runs: the compaction waits for idle
    *  instead of being thrown away. */
   const IDLE_WAIT_MS = 5 * 60 * 1000
   const IDLE_POLL_MS = 250

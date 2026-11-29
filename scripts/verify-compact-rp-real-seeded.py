@@ -29,12 +29,20 @@ SID = '66666666-6666-4666-8666-666666666666'
 KEY = '--' + os.path.realpath('/tmp/rp-live-real').strip('/').replace('/', '-') + '--'
 BOOT = os.environ.get('DSH_PROBE_BOOT') or os.path.expanduser('~/.dsh/runtime/current/boot.mjs')
 
-probe.seed(SEED_HOME, WS, SID)
+# The host keys the session directory by the cwd realpath and rejects a header
+# whose cwd names the literal path: seed and copy under the realpath key.
+WS_REAL = os.path.realpath(WS)
+probe.seed(SEED_HOME, WS_REAL, SID)
 sources = glob.glob(os.path.join(SEED_HOME, 'sessions', '*', SID))
 source = sources[0] if sources else os.path.join(SEED_HOME, 'sessions', KEY, SID)
 target_dir = os.path.join(HOME, '.dsh', 'sessions', KEY)
 os.makedirs(target_dir, exist_ok=True)
 target = os.path.join(target_dir, SID)
+if os.path.isdir(target):
+    # A stale sibling inside the session store breaks the workspace scan, so the
+    # previous synthetic copy is quarantined outside it.
+    os.makedirs('/tmp/rp-seed-quarantine', exist_ok=True)
+    shutil.move(target, f'/tmp/rp-seed-quarantine/{SID}.prev-{int(time.time())}')
 shutil.copytree(source, target, dirs_exist_ok=True)
 print('seeded session', SID[:8])
 
