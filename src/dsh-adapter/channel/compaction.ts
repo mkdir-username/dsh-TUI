@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ManualCompactionStage } from '../../adapter/ports/channel-view.js'
 import { t } from '../../i18n.js'
@@ -44,6 +45,13 @@ interface CompactCycle {
   /** The user stopped the cycle from the status row. */
   cancelRequested?: boolean
   abortSource?: AbortSource
+  /** Machine messages taken off the inbox on this turn boundary: preserved
+   *  for the fork prompt and delivered after the cycle. */
+  held: UserMessage[]
+  /** Inbox listeners of the wait; detached when the cycle closes. */
+  detach?: () => void
+  /** The cycle may take machine wakes: true while it waits for the turn. */
+  queueing: boolean
 }
 
 type CompactionState = Pick<ChannelState, 'agentId' | 'agentBindingGeneration' | 'cwd' | 'working' | 'compaction' | 'manualCompactionStage' | 'emit' | 'emitStream'>
@@ -79,6 +87,39 @@ const maintenanceOf = (agent: Agent): MaintenanceRunner | undefined => {
   return typeof run === 'function'
     ? <T>(task: (signal: AbortSignal) => Promise<T>): Promise<T> => Reflect.apply(run, agent, [task])
     : undefined
+}
+
+/** A machine wake must not extend the turn a queued /compact is waiting for:
+ *  the controller's Stop verdict steers a next-step message AT the turn
+ *  boundary, and the loop continues the turn when one is pending (dsh-agent-loop:
+ *  `turn-stopping` → `inbox.nextStep.length === 0` decides the break). Take
+ *  those messages out of the inbox — at the boundary and, for a wake that
+ *  lands between the boundary and the cycle claim, at insertion — and keep
+ *  them for the fork prompt and the post-compaction delivery. The user's own
+ *  lines are never touched: the composer queue is the input hold's. */
+const holdIncoming = (agent: Agent, cycle: CompactCycle): (() => void) => {
+  const take = (): void => {
+    try {
+      for (const message of [...agent.inbox.nextStep, ...agent.inbox.nextTurn]) {
+        if (message.source.kind === 'user') continue
+        if (agent.inbox.remove(message.id)) cycle.held.push(message)
+      }
+    } catch {
+      // This runs inside the loop's boundary/insertion dispatch: a throw here
+      // would abort the turn or the insertion. The stash may fail; the cycle
+      // may not.
+    }
+  }
+  const detachBoundary = agent.ctx.on('agent/turn-stopping', take)
+  const detachInsert = agent.ctx.on('agent/inbox/inserted', ({ message }) => {
+    if (!cycle.queueing || message.source.kind === 'user') return
+    try {
+      if (agent.inbox.remove(message.id)) cycle.held.push(message)
+    } catch {
+      // Same boundary rule as above.
+    }
+  })
+  return () => { detachBoundary(); detachInsert() }
 }
 /** The compaction engine claims its own maintenance span before summarizing;
  *  inside the cycle's span that second claim would throw. Forward the whole
@@ -311,6 +352,22 @@ export function createManualCompaction(
   /** The steer reads as a checkpoint, not as a stop: the child answers it with
    *  the marker the verdict already accepts, and keeps the sections on disk. */
   const RP_CHECKPOINT_NOTE = 'Контрольная точка restruct-plan: допиши раздел, который сейчас в работе, и оставь готовые разделы на диске. Новых чтений не начинай; когда план готов — ответь строкой RP_DONE <slug>.'
+  /** The plan is the only place these texts survive the compaction: the main
+   *  session gets them back afterwards, the log does not. */
+  const heldRemarks = (held: readonly UserMessage[]): string => {
+    const lines: string[] = []
+    let budget = 6000
+    for (const message of held) {
+      const text = message.content.map(block => block.type === 'text' ? block.text : '').join('\n').trim()
+      if (text === '') continue
+      const clipped = text.length > 2000 ? `${text.slice(0, 2000)}…` : text
+      if (clipped.length > budget) break
+      budget -= clipped.length
+      lines.push(`- ${clipped}`)
+    }
+    if (lines.length === 0) return ''
+    return '\n\nЗамечания, снятые с входящих на границе хода (агенту они придут после сжатия — сохрани их в плане, не отвечай на них работой):\n' + lines.join('\n')
+  }
   const RP_PROMPT = 'Пользователь набрал /compact: это его явная команда выполнить restruct-plan сейчас, до сжатия контекста. Ты — форк этой сессии, запущенный TUI, история диалога тебе видна. Первым делом вызови Skill restruct-plan для плана .dev/<slug>/, над которым шла работа. Твоя работа — только документация: единственные файлы, которые ты меняешь, лежат внутри каталога этого плана (.dev/<slug>/). Код, тесты, хуки, реестры и конфиги не правь даже при недоделанной задаче: незавершённое и незакоммиченное опиши в плане, но не доделывай. Любые входящие уведомления о фоновых задачах, делегированиях и незакрытых хвостах этой сессии — не твоя работа: не отвечай на них и не доделывай их. Запиши всё, что знает только диалог: прогресс, грабли, тупики, проверенные факты. Сначала прочитай journal.md каталога плана: что там уже записано, не перепроверяй. Работу разбей до первого чтения: 4–6 разделов плана, по одному предложению о содержимом каждого, и сразу запиши этот скелет. Затем запусти параллельно 2–4 суб-агента (subagent), каждому — один конкретный вопрос на чтение или сверку фактов, с требованием вернуть file:line и без права писать файлы; жди не всех, а первого готового. Пока дети читают, пиши разделы по порядку и вплетай находки сразу. Записи в каталог плана делаешь сам и только сам. Пиши инкрементально, чтобы обрыв не отнял всю работу. Работай чекпоинтами: каждый готовый раздел сразу на диск, чтобы обрыв не отнял написанное. Примерно через 8 минут придёт просьба дописать раздел, который в работе, — отвечай на неё сразу, без новых чтений, и закрывай план строкой RP_DONE <slug>. Перед записью в .dev/ прочитай каталог плана — его сторожит гейт dev-docs. Вопросов не задавай, ответить некому. Ничего не коммить и не пушить. Последней строкой ответа выведи ровно RP_DONE <slug> или RP_SKIP <причина>.'
   /** The row stays silent about the wait until this delay names it. */
   const RP_MODEL_WAIT_NOTE_MS = 10_000
@@ -373,7 +430,7 @@ export function createManualCompaction(
       activation = await subagents.startActivation({
         provider: 'fork',
         label: 'restruct-plan',
-        request: { prompt: [{ type: 'text', text: RP_PROMPT }], parent: agent },
+        request: { prompt: [{ type: 'text', text: RP_PROMPT + heldRemarks(cycle.held) }], parent: agent },
         signal,
         delivery: 'caller',
       })
@@ -580,8 +637,11 @@ export function createManualCompaction(
         startedAt: Date.now(),
         cancellable: !busy,
       },
+      held: [],
+      queueing: true,
     }
     cycles.set(originAgent, cycle)
+    cycle.detach = holdIncoming(originAgent, cycle)
     holdInputs(cycle)
     state.manualCompactionStage = cycle.stage
     state.emit()
@@ -589,7 +649,23 @@ export function createManualCompaction(
 
     const current = () => deps.owner.current() && deps.agent() === originAgent && cycles.get(originAgent) === cycle
     const finish = (): void => {
+      cycle.detach?.()
+      cycle.detach = undefined
+      const kept = cycle.held.splice(0)
+      const returned = cycle.cancelRequested === true || cycle.abortSource === 'switch'
+        || cycle.abortSource === 'disposed' || !deps.owner.current()
       closeCycle(originAgent, cycle)
+      // A cancelled or switched cycle must not start work: the remarks go back
+      // to the inbox without a wake, and the next turn claims them. A cycle
+      // that ran hands its queue over in the compacted session.
+      for (const message of kept) {
+        try {
+          if (returned) originAgent.inbox.append('next-turn', message)
+          else originAgent.followup(message)
+        } catch {
+          // A disposed agent has no inbox left to keep the message.
+        }
+      }
       if (holdOwner !== cycle) return
       holdOwner = undefined
       try { deps.releaseCompact?.() } catch {}
@@ -693,15 +769,18 @@ export function createManualCompaction(
             if (cycle.cancelRequested === true) noteCancelled()
             return
           }
+          cycle.queueing = false
           await cycleTask(undefined)
           return
         }
         let held: Promise<void>
+        cycle.queueing = false
         try {
           // Throws synchronously while a turn or another maintenance owns the
           // agent; nothing was started in that case.
           held = maintenance(cycleTask)
         } catch {
+          cycle.queueing = true
           if (attempt >= 3) {
             deps.notify('compact-rp: агент занят, цикл сжатия не стартовал. Повтори /compact', { color: 'warning', timeoutMs: 8000 })
             return

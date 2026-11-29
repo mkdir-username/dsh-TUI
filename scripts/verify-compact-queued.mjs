@@ -57,7 +57,9 @@ class ScriptedAdapter extends LlmAdapter {
 }
 
 const forkStarted = Promise.withResolvers()
-const forkResult = Promise.withResolvers()
+/** One deferred per activation: scenario D cancels a second fork. */
+const forkResults = []
+let forkCalls = 0
 const compactionStarted = Promise.withResolvers()
 const compactionGate = Promise.withResolvers()
 let forkPrompt
@@ -67,8 +69,11 @@ const subagents = {
   getProvider: name => name === 'fork' ? { name } : undefined,
   startActivation(spec) {
     forkPrompt = spec.request.prompt[0].text
+    forkCalls += 1
+    const result = Promise.withResolvers()
+    forkResults.push(result)
     forkStarted.resolve()
-    return { result: forkResult.promise }
+    return { result: result.promise }
   },
 }
 const compaction = {
@@ -92,10 +97,24 @@ try {
   ctx.provide('subagents', subagents)
   ctx.provide('compaction', compaction)
 
+  // The Stop-hook bridge shape (dsh-hooks-claude-code): a listener mounted
+  // before the channel steers the controller's verdict at the turn boundary.
+  let steerNext = true
+  let agent
+  const controllerMessage = createUserMessage({
+    content: [{ type: 'text', text: 'controller: keep going, next step' }],
+    source: { kind: 'hooks-claude-code' },
+  })
+  ctx.on('agent/turn-stopping', () => {
+    if (!steerNext || agent === undefined) return
+    steerNext = false
+    agent.steer(controllerMessage)
+  })
+
   const handle = await ctx.agents.create({
     sessionId: 'compact-queued', cwd: root, agentOptions: { provider: 'scripted', model: 'scripted' },
   })
-  const agent = handle.agent
+  agent = handle.agent
   channel = createChannel(ctx, handle.agent, { handle, cwd: root, provider: 'scripted', model: 'scripted', activity: false })
   await settled(() => !channel.working)
 
@@ -117,23 +136,67 @@ try {
   check('the typed line parks in the compact hold', channel.pending.some(item => item.heldCompact === true), '')
   check('the parked line did not reach the running turn', requests.length === 1, String(requests.length))
 
+  // ── C: a machine wake between the boundary and the cycle opens no turn ──
+  let injectedAtBoundary = false
+  ctx.on('session/event', (session, event) => {
+    if (injectedAtBoundary || event.type !== 'turn/end') return
+    injectedAtBoundary = true
+    agent.followup(createUserMessage({
+      content: [{ type: 'text', text: 'job notice at the boundary' }],
+      source: { kind: 'tool-jobs', form: 'notice', summary: 'job' },
+    }))
+  })
+
   gates[0].resolve()
   check('the turn ends and the fork starts', await settled(() => forkPrompt !== undefined, { timeoutMs: 8000 }), '')
   check('the fork runs after the turn, not in it', requests.length === 1, String(requests.length))
   check('the fork got the restruct-plan prompt', (forkPrompt ?? '').includes('restruct-plan'), '')
   check('the row shows the restruct-plan stage', channel.manualCompactionStage?.phase === 'restruct-plan', JSON.stringify(channel.manualCompactionStage))
 
-  forkResult.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'RP_DONE compact-queued' }] })
+  forkResults[0].resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'RP_DONE compact-queued' }] })
   check('the compaction runs after the fork', await settled(() => compactionCalls === 1, { timeoutMs: 8000 }), String(compactionCalls))
   check('the compaction opens no turn', requests.length === 1, String(requests.length))
+  check('the controller remark did not extend the turn', requests.length === 1, String(requests.length))
+  check('the fork prompt carries the controller remark', (forkPrompt ?? '').includes('controller: keep going'), '')
+  check('the boundary wake was stashed', agent.inbox.hasPending === false, String(agent.inbox.hasPending))
 
   compactionGate.resolve()
-  check('the queued line opens its turn after the cycle', await settled(() => requests.length === 2, { timeoutMs: 8000 }), String(requests.length))
-  check('the queued line reached the model', requests[1].includes('queued line'), '')
+  check('the cycle hands its queue to the compacted session',
+    await settled(() => requests.slice(1).some(text => text.includes('controller: keep going'))
+      && requests.slice(1).some(text => text.includes('queued line')), { timeoutMs: 12000 }),
+    String(requests.length))
+  check('the controller remark opens the first turn after the cycle',
+    (requests[1] ?? '').includes('controller: keep going'), '')
+  check('the queued line reached the model',
+    requests.slice(1).some(text => text.includes('queued line')), '')
   check('the hold is released', channel.pending.filter(item => item.heldCompact === true).length === 0, String(channel.pending.length))
   check('the turn settles', await settled(() => !channel.working), '')
+
+  // ── D: cancelling the cycle keeps the remark without starting work ─────
+  steerNext = true
+  const cancelStart = requests.length
+  const cancelGate = Promise.withResolvers()
+  gates[cancelStart] = cancelGate
+  agent.followup(createUserMessage({
+    content: [{ type: 'text', text: 'human: another turn' }],
+    source: { kind: 'user' },
+  }))
+  check('the cancel turn is running', await settled(() => channel.working && requests.length === cancelStart + 1, { timeoutMs: 8000 }), String(requests.length))
+  channel.compact()
+  cancelGate.resolve()
+  check('the second cycle reaches the fork', await settled(() => forkCalls === 2, { timeoutMs: 8000 }), String(forkCalls))
+  channel.cancelCompact()
+  check('the remark is back in the inbox', await settled(() => agent.inbox.nextTurn.length === 1, { timeoutMs: 8000 }), String(agent.inbox.nextTurn.length))
+  check('the cancel started no work', requests.length === cancelStart + 1, String(requests.length))
+  agent.followup(createUserMessage({
+    content: [{ type: 'text', text: 'human: wake' }],
+    source: { kind: 'user' },
+  }))
+  check('the returned remark reaches the model',
+    await settled(() => requests.slice(cancelStart + 1).some(text => text.includes('controller: keep going')), { timeoutMs: 8000 }),
+    String(requests.length))
 } finally {
-  forkResult.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'RP_DONE teardown' }] })
+  for (const result of forkResults) result.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'RP_DONE teardown' }] })
   compactionGate.resolve()
   for (const gate of gates) gate?.resolve?.()
   channel?.releaseContributions()
