@@ -253,10 +253,14 @@ try {
         action: { command: 'handoff-rate', input: `${numbers[index]} @${events[index]!.seq}` },
         controllerTitle: title,
       })),
-      ...[foreign, quoted].map(event => ({
-        kind: 'notice', text: summaries[0], seq: event.seq,
-        action: { command: 'handoff-rate', input: `3 @${event.seq}` }, controllerTitle: undefined,
-      })),
+      {
+        kind: 'notice', text: headers[0] + '\nUNRELATED SOURCE BODY', seq: foreign.seq,
+        action: undefined, controllerTitle: undefined,
+      },
+      {
+        kind: 'notice', text: summaries[0], seq: quoted.seq,
+        action: { command: 'handoff-rate', input: `3 @${quoted.seq}` }, controllerTitle: undefined,
+      },
       { kind: 'assistant', text: 'after controller', seq: after.seq, action: undefined, controllerTitle: undefined },
     ], 'controller text and actions follow the original events and leave unrelated bodies hidden')
     const replay = projection(s)

@@ -90,7 +90,7 @@ check('step/start|end → step.start|end', of(live, 'step.start').length > 0 && 
 const users = of(live, 'user.message')
 check('user/message{user} → user.message{user, first text, seq anchor}', users.some(event => event.source === 'user' && event.text === 'Summarize the fixture readme.' && event.anchor === String(event.seq) && event.blocks.length === 2))
 check('compaction checkpoint → user.message{compaction, summary}', users.filter(event => event.source === 'compaction').length === 2 && users.some(event => event.source === 'compaction' && event.text.includes('<compacted-summary>')))
-check('injected context → user.message{injected}', users.some(event => event.source === 'injected'))
+check('producer context → user.message{notification}', users.some(event => event.source === 'notification' && event.noticeForm !== undefined))
 check('goal-sourced user/message never becomes a bubble', !users.some(event => event.id === 'msg-g0' || event.id === 'msg-g2'))
 const goals = of(live, 'goal.change')
 check('goal round > 0 → goal.change{round}', goals.some(event => event.operation === 'round' && event.round === 2))
@@ -115,7 +115,7 @@ check('goal round 0 snapshot + top-level goal/change → goal.change', goals.som
       const translator = createDshTranslator(deps)
       const translated = replaying ? translator.translateReplay([event]) : translator.translateEvent(event)
       const message = of(translated, 'user.message')[0]!
-      assert.equal(message.source, index < 3 ? 'compaction' : 'injected')
+      assert.equal(message.source, index < 3 ? 'compaction' : 'notification')
       assert.equal(message.compactionScope, index === 0 ? 'partial' : undefined)
       assert.equal(message.anchor, '9010')
       assert.equal(message.time, 42)
@@ -128,7 +128,7 @@ check('goal round 0 snapshot + top-level goal/change → goal.change', goals.som
       const tokens = structuredClone(harness.state.tokens)
       const lastUsage = structuredClone(harness.state.lastUsage)
       harness.apply(translated, replaying)
-      assert.deepEqual(harness.state.rows.map(row => row.kind), index < 3 ? ['compact'] : [])
+      assert.deepEqual(harness.state.rows.map(row => row.kind), index < 3 ? ['compact'] : ['notice'])
       if (index < 3) assert.equal(harness.state.rows.at(-1)?.text, 'Partial summary')
       assert.deepEqual(harness.state.contextSegments, index === 1 || index === 2
         ? { system: 10, prompt: 4, assistant: 0, thinking: 0, tools: 0 }
@@ -219,8 +219,14 @@ check('goal round 0 snapshot + top-level goal/change → goal.change', goals.som
       : [event, injected].flatMap(item => translator.translateEvent(item))
     const harness = createProjectorHarness()
     harness.apply(translated, replaying)
-    assert.deepEqual(harness.state.rows.map(row => ({ kind: row.kind, text: row.text })), [{ kind: 'notice', text }],
-      `${replaying ? 'replay' : 'live'} model selection remains visible, ordinary context stays hidden`)
+    assert.deepEqual(
+      harness.state.rows.map(row => ({ kind: row.kind, text: row.text, noticeTitle: (row as { noticeTitle?: string }).noticeTitle })),
+      [
+        { kind: 'notice', text, noticeTitle: undefined },
+        { kind: 'notice', text, noticeTitle: '⚡ plugin' },
+      ],
+      `${replaying ? 'replay' : 'live'} model selection stays visible; producer context gets its own row`,
+    )
     assert.deepEqual(harness.notices, [], 'durable info does not emit another toast')
   }
   console.log('PASS model selection → visible info notice on live and replay; injected context stays hidden')
