@@ -116,6 +116,10 @@ export interface ChatRow {
    *  dispatcher (the controller marker is the only producer today). */
   action?: { command: string; input?: string }
   controllerTitle?: string
+  /** Producer-supplied message row: the header the divider shows (`⚡ kind · summary`). */
+  noticeTitle?: string
+  /** Producer-supplied message row: the dim line above the body (`Session event`). */
+  noticeLabel?: string
   text: string
   /** Summary-only preview for folded compact rows; text remains complete. */
   compactPreview?: string

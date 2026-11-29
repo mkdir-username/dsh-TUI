@@ -116,6 +116,13 @@ const RESTART_RESUME_WINDOW_MS = 10 * 60 * 1000
 
 const NO_IMAGES: readonly ImageRef[] = []
 
+/** Producer header width: a divider title, not a paragraph. */
+const NOTICE_HEADER_CELLS = 96
+/** Forms whose body is the model's own prompt, not an event: header only. */
+const CONTEXT_ONLY_FORMS = new Set(['instructions', 'catalog', 'snapshot', 'recall'])
+/** Context rows name their size; a settlement shows its text instead. */
+const formatChars = (count: number): string => (count < 1000 ? `${count} chars` : `${(count / 1000).toFixed(1)}K chars`)
+
 /** Joined, trimmed text of every `text` block (what a bubble or card body shows). */
 export function textOfBlocks(blocks: readonly ContentBlockView[] | undefined): string {
   // Unknown block kinds are skipped, never fatal (v1 renders text blocks only).
@@ -878,6 +885,30 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
       if (event.text === '') return
       appendRow({ id: deps.rowIds.value, kind: 'user', label: 'team-message', text: event.text, ...(event.sender === undefined ? {} : { sender: event.sender }), seq: event.seq })
       state.contextSegments.prompt += estimateTokens(textOfBlocks(event.blocks))
+      deps.rowIds.value += 1
+      return
+    }
+    // Every producer-supplied message the model sees gets a row of its own: the web
+    // client's context contract gives each a header, and a silent one is an event the
+    // human never learns about (2026-11-29: a delegation reported STOP inside the turn
+    // and the transcript showed nothing). A settlement carries its text; a context
+    // rebuild carries 16–49 KB of prompt and only its header is kept.
+    if (event.source === 'notification') {
+      const kind = event.noticeKind ?? event.noticeForm ?? 'context'
+      const summary = event.noticeSummary ?? ''
+      const header = `⚡ ${kind}${summary === '' ? '' : ` · ${cleanRenderText(summary, NOTICE_HEADER_CELLS)}`}`
+      // A settlement, a peer relay and an unknown producer (a handoff note without a
+      // `form`) carry text the human must read; a context rebuild carries the prompt
+      // itself and stays a header.
+      const carriesText = !CONTEXT_ONLY_FORMS.has(event.noticeForm ?? '')
+      if (carriesText && event.text.trim() !== '') {
+        appendRow({
+          id: deps.rowIds.value, kind: 'notice', text: event.text,
+          noticeTitle: header, noticeLabel: t('notice-event-label'), seq: event.seq,
+        })
+      } else {
+        appendRow({ id: deps.rowIds.value, kind: 'notice', text: `${header} · ${formatChars(event.text.length)}`, seq: event.seq })
+      }
       deps.rowIds.value += 1
       return
     }
