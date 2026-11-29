@@ -141,8 +141,8 @@
     "build:dsh-std": "pnpm --dir vendor/dsh-std install --frozen-lockfile --ignore-scripts && pnpm --dir vendor/dsh-std --filter @dsh-std/core --filter @dsh-std/manifest --filter @dsh-std/connection --filter @dsh-std/presentation --filter @dsh-std/command --filter @dsh-std/storage --filter @dsh-std/messages -r build",
     "build:mathjax": "pnpm --filter @dsh-tui-vendor/mathjax-tex-svg run build",
     "build:vendor": "node scripts/build-vendor.mjs",
-    "compile": "node scripts/build-vendor.mjs && npm run clean && node --import tsx/esm scripts/gen-backend-index.mjs && tsc -p tsconfig.json && node scripts/gen-settings-json.mjs && node scripts/copy-notify-helper.mjs",
-    "compile:src": "node --import tsx/esm scripts/gen-backend-index.mjs && tsc -p tsconfig.json && node scripts/gen-settings-json.mjs && node scripts/copy-notify-helper.mjs",
+    "compile": "node scripts/build-vendor.mjs && npm run clean && node --import tsx/esm scripts/gen-backend-index.mjs && tsc -p tsconfig.json && node scripts/gen-settings-json.mjs && node scripts/copy-notify-helper.mjs && node scripts/verify-adapter-harness.mjs",
+    "compile:src": "node --import tsx/esm scripts/gen-backend-index.mjs && tsc -p tsconfig.json && node scripts/gen-settings-json.mjs && node scripts/copy-notify-helper.mjs && node scripts/verify-adapter-harness.mjs",
     "typecheck": "tsc -p tsconfig.typecheck.json",
     "prepare": "node scripts/prepare-guard.mjs && npm run compile",
     "build": "npm run compile && npm run verify:build",
@@ -307,7 +307,8 @@
     "verify:false-waits": "node --import tsx/esm scripts/verify-false-waits.ts",
     "verify:compact-queue": "node scripts/verify-compact-queue.mjs",
     "verify:compact-hold": "node scripts/verify-compact-hold-events.mjs",
-    "verify:compact-rp": "node scripts/verify-compact-rp.mjs"
+    "verify:compact-rp": "node scripts/verify-compact-rp.mjs && node scripts/verify-adapter-harness.mjs",
+    "verify:adapter-harness": "node scripts/verify-adapter-harness.mjs"
   },
   "peerDependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.287",
