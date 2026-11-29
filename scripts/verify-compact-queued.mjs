@@ -68,7 +68,7 @@ let compactionCalls = 0
 const subagents = {
   getProvider: name => name === 'fork' ? { name } : undefined,
   startActivation(spec) {
-    forkPrompt = spec.request.prompt[0].text
+    forkPrompt = spec.prompt[0].text
     forkCalls += 1
     const result = Promise.withResolvers()
     forkResults.push(result)

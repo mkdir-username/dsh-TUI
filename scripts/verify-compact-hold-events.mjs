@@ -64,7 +64,7 @@ let compactionSawRunMaintenance = false
 const subagents = {
   getProvider: name => name === 'fork' ? { name } : undefined,
   startActivation(spec) {
-    forkPrompt = spec.request.prompt[0].text
+    forkPrompt = spec.prompt[0].text
     forkStarted.resolve()
     return { result: forkResult.promise }
   },

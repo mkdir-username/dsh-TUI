@@ -69,7 +69,8 @@ interface SubagentsService {
   startActivation(request: {
     readonly provider: string
     readonly label: string
-    readonly request: { readonly prompt: ReadonlyArray<{ readonly type: 'text'; readonly text: string }>; readonly parent: Agent }
+    readonly prompt: ReadonlyArray<{ readonly type: 'text'; readonly text: string }>
+    readonly parent: Agent
     readonly signal: AbortSignal
     readonly delivery: 'caller'
   }): Promise<{ readonly result: Promise<RestructPlanResult>; readonly childId?: unknown; readonly dispose?: () => Promise<void> }>
@@ -472,7 +473,8 @@ export function createManualCompaction(
       activation = await subagents.startActivation({
         provider: 'fork',
         label: 'restruct-plan',
-        request: { prompt: [{ type: 'text', text: RP_PROMPT + heldRemarks(cycle.held) }], parent: agent },
+        prompt: [{ type: 'text', text: RP_PROMPT + heldRemarks(cycle.held) }],
+        parent: agent,
         signal,
         delivery: 'caller',
       })
