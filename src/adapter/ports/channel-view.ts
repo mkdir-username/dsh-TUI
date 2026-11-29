@@ -768,6 +768,14 @@ export interface PendingMessage {
   contexts?: readonly AttachedContext[]
 }
 
+/** A steer's extras. `parkForeground` releases the oldest foreground wait
+ *  once the message is in the agent's inbox — the same call the background
+ *  key releases — so the steer is heard at the next step boundary instead of
+ *  behind a command that may run for minutes. */
+export interface SteerOptions {
+  readonly parkForeground?: boolean
+}
+
 /**
  * Subagent row: displays a subagent's lifecycle (started → running → completed/failed).
  * Derived from agent.task events and history events.

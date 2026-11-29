@@ -188,6 +188,7 @@ export function createInputDelivery(
     images: readonly ComposerImageRef[],
     origin: UserTextOrigin,
     attach?: UserMessage,
+    onAccepted?: () => void,
   ): Promise<void> => {
     const orderedImages = orderedComposerImages(text, images, origin.stagedImages)
     // A `[Image #N]` placeholder whose staging was evicted (FIFO cap) or
@@ -263,6 +264,11 @@ export function createInputDelivery(
         else notify(reason, { color: 'warning', timeoutMs: 4000 })
         return
       }
+      // The message is the agent's now. The caller may act on that — a steer
+      // releases the foreground wait it would otherwise queue behind. Nothing
+      // may run before this point: the turn could cross the step boundary
+      // without the message, and the steer would slip to a later step.
+      if (onAccepted !== undefined && current(origin)) onAccepted()
     } catch (error) {
       if (attach !== undefined) attachedByMessageId.delete(message.id)
       untrackPending(message.id)
@@ -366,6 +372,7 @@ export function createInputDelivery(
     images: readonly ComposerImageRef[],
     origin: UserTextOrigin,
     attach?: UserMessage,
+    onAccepted?: () => void,
   ): Promise<void> => {
     // Stale detection compares the SESSION REFERENCE, not the id: session ids
     // are reusable (A → /new → /resume A lands back on the same id with a
@@ -405,7 +412,7 @@ export function createInputDelivery(
       text = decision.text.trim()
     }
     try {
-      await deliverUserText(text, placement, images, origin, attach)
+      await deliverUserText(text, placement, images, origin, attach, onAccepted)
     } catch (error: unknown) {
       // The FIFO must survive a failed expansion/send: surface it, then let
       // the next input proceed through the settled inputChain.
@@ -421,10 +428,11 @@ export function createInputDelivery(
     images: readonly ComposerImageRef[],
     origin: UserTextOrigin,
     attach?: UserMessage,
+    onAccepted?: () => void,
   ): void {
     dispatched += 1
     inFlight.push(text)
-    inputChain = inputChain.then(() => runUserTextDecision(text, placement, images, origin, attach)).catch((error: unknown) => {
+    inputChain = inputChain.then(() => runUserTextDecision(text, placement, images, origin, attach, onAccepted)).catch((error: unknown) => {
       // The chain must survive a failed decision: log, then continue with
       // the next queued submission.
       ctx.logger.warn('dsh-tui: tui/input dispatch failed: %o', error)
@@ -439,9 +447,9 @@ export function createInputDelivery(
     images: readonly ComposerImageRef[] = [],
     attach?: UserMessage,
     contexts?: readonly AttachedContext[],
-    consumeContexts = true,
+    options?: { readonly consumeContexts?: boolean; readonly onAccepted?: () => void },
   ): void => {
-    const captured = captureOrigin(consumeContexts)
+    const captured = captureOrigin(options?.consumeContexts !== false)
     // A dock re-send carries the contexts the row saved: the live chips were
     // consumed by the submission that was refused (#1651). `captureOrigin`
     // already took whatever the user staged since, so merge — never replace —
@@ -457,7 +465,7 @@ export function createInputDelivery(
       compactHold.park({ text, placement, images: capturedImages, origin, attach })
       return
     }
-    enqueueUserText(text, placement, capturedImages, origin, attach)
+    enqueueUserText(text, placement, capturedImages, origin, attach, options?.onAccepted)
   }
   /** Public companion for callers that own a line but not a draft (skill
    *  registrations): same decision pass and FIFO as a typed submit. The

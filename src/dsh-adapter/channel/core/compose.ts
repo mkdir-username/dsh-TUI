@@ -438,7 +438,7 @@ export function createCoreChannel(
 
   const inputActions = createInputActions(() => state, () => binding.session, owner, inputConvergence,
     composer,
-    (text, placement, images, attach, contexts) => {
+    (text, placement, images, attach, contexts, onAccepted) => {
       if (options.startup !== undefined && !state.ready && state.startupFailure === undefined) {
         startupInputs.push({
           text,
@@ -447,7 +447,7 @@ export function createCoreChannel(
         })
         return
       }
-      dispatchUserText(text, placement, images, attach, contexts)
+      dispatchUserText(text, placement, images, attach, contexts, onAccepted === undefined ? undefined : { onAccepted })
     },
     (command, includeInContext) => getReadyActions().runLocalCommand(command, includeInContext),
     sessionId => { if (sessionId !== '') extension.touchSession?.(sessionId) })
@@ -1023,7 +1023,7 @@ export function createCoreChannel(
         // Bind typed input to this adopted session only after its commit.
         for (const input of startupInputs.splice(0)) {
           extension.touchSession?.(state.agentId)
-          dispatchUserText(input.text, 'followup', input.images, undefined, input.contexts, false)
+          dispatchUserText(input.text, 'followup', input.images, undefined, input.contexts, { consumeContexts: false })
         }
         refreshGitBranch()
         scheduleSessionPreload()
