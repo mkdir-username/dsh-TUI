@@ -415,7 +415,7 @@ const dict = {
   'model-usage': { zh: '用法：/model <provider/model>（如 deepseek/deepseek-flash）', en: 'Usage: /model <provider/model> (e.g. deepseek/deepseek-flash)' },
   'model-unknown': { zh: '未知模型「{{spec}}」· /model 查看全部', en: 'Unknown model "{{spec}}" · /model to view all' },
   'compact-unavailable': { zh: '压缩不可用——当前 leaf 没有压缩服务', en: 'Compaction unavailable · no compaction service in this leaf' },
-  'compact-while-working': { zh: '回合运行中，无法压缩会话', en: 'Cannot compact while a turn is running' },
+  'compact-queued': { en: '/compact queued — it runs when the current turn ends' },
   'compact-working': { zh: '正在压缩会话…', en: 'Summarizing earlier turns…' },
   'compact-done': { zh: '会话已压缩', en: 'Session summary is ready' },
   'compact-nothing': { zh: '没有可压缩的内容', en: 'Nothing to compact' },

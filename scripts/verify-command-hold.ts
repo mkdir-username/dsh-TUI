@@ -45,7 +45,7 @@ const isLocal = (name: string): boolean =>
 // ── 1+2: the gated set names real commands with real notices ───────────────
 const gated = Object.keys(WORKING_GATE_NOTICES)
 assert.deepEqual(gated, [
-  'new', 'compact', 'fork', 'model', 'preset', 'workspace', 'update',
+  'new', 'fork', 'model', 'preset', 'workspace', 'update',
   'resume', 'rewind', 'kernel', 'dsh', 'codex', 'claude', 'channel',
 ])
 for (const name of gated) {
@@ -182,6 +182,9 @@ const bailsOut = (node: ts.Node): boolean => {
   })
   return found
 }
+/** A gate REFUSES by saying so; a `working` branch that only waits for the
+ *  turn is not a gate and must not be forced to name a refusal key. */
+const refuses = (node: ts.Node): boolean => node.getText().includes('notify(')
 let gateBranches = 0
 for (const file of files) {
   if (!file.startsWith('src/dsh-adapter/')) continue
@@ -193,7 +196,7 @@ for (const file of files) {
     file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   )
   const visit = (node: ts.Node): void => {
-    if (ts.isIfStatement(node) && positiveWorking(node.expression) && bailsOut(node.thenStatement)) {
+    if (ts.isIfStatement(node) && positiveWorking(node.expression) && bailsOut(node.thenStatement) && refuses(node.thenStatement)) {
       gateBranches += 1
       const literal = literalNotice(node.thenStatement)
       assert.equal(
@@ -217,9 +220,10 @@ for (const file of files) {
 // them to `if (!state.working) { …run… }` with an early return, leaves this
 // loop with zero branches — every assertion above then passes vacuously while
 // item 5's dictionary → command direction stays satisfied, which is the one
-// hole item 6 exists to close. Pin the floor so the guard cannot go quiet.
+// hole item 6 exists to close. Pin the floor so the guard cannot go quiet:
+// ten after `/compact` stopped refusing (its four bail-outs are gone).
 assert.ok(
-  gateBranches >= 11,
+  gateBranches >= 10,
   `only ${gateBranches} \`working\` bail-outs inspected under src/dsh-adapter/; `
   + 'item 6 assumes the channel gates live there as bail-out branches',
 )

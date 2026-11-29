@@ -337,7 +337,6 @@ export function localizedDescription(command: LocalCommand & { descriptionKey?: 
  */
 export const WORKING_GATE_NOTICES = {
   new: 'new-session-while-working',
-  compact: 'compact-while-working',
   fork: 'fork-while-working',
   model: 'model-switch-while-working',
   preset: 'preset-agent-running',

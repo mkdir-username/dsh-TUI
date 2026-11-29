@@ -795,8 +795,7 @@ export const TIPS: readonly Tip[] = [
   {
     id: 'pit-busy',
     group: 'pitfalls',
-    zh: '回合运行中 /compact /model 会被拒绝，先 Ctrl+C',
-    en: '/compact and /model refuse while working — Ctrl+C first',
+    en: '/model refuses while a turn runs (Ctrl+C first); /compact queues until the turn ends',
   },
   {
     id: 'pit-esc',

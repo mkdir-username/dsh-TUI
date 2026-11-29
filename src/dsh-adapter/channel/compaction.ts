@@ -5,7 +5,6 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ManualCompactionStage } from '../../adapter/ports/channel-view.js'
 import { t } from '../../i18n.js'
-import { WORKING_GATE_NOTICES } from '../../commands.js'
 import { dispatchTuiDecision, normalizeCancelDecision } from '../extension-events.js'
 import { serviceForAgent } from '../presets.js'
 import type { ChannelOwner } from './owner.js'
@@ -539,6 +538,23 @@ export function createManualCompaction(
     }
     tick()
   })
+  /** Wait for the agent's activity to settle. Resolves false only when the
+   *  cycle was aborted (Esc / switch / dispose). No deadline: a queued
+   *  /compact waits for the turn the user accepted to wait for. */
+  const waitForIdle = (agent: Agent, cycle: CompactCycle): Promise<boolean> => new Promise(resolve => {
+    const signal = cycle.preparation.signal
+    const finish = (value: boolean): void => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(value)
+    }
+    const onAbort = (): void => finish(false)
+    if (signal.aborted) return finish(false)
+    signal.addEventListener('abort', onAbort, { once: true })
+    // A rejecting whenIdle is still "nothing is running": the maintenance
+    // claim below re-checks and retries.
+    agent.whenIdle().then(() => finish(true), () => finish(true))
+  })
+
   const compact = (rawInput = ''): void => {
     const input = parseCompactInput(rawInput)
     if (input.kind === 'error') {
@@ -547,22 +563,29 @@ export function createManualCompaction(
     }
     if (!deps.owner.current() || deps.owner.signal.aborted) return
     const originAgent = deps.agent()
-    if (state.working) {
-      deps.notify(t(WORKING_GATE_NOTICES.compact), { color: 'warning' })
-      return
-    }
     if (cycles.has(originAgent)) {
       deps.notify('compact-rp: /compact уже выполняется', { color: 'warning', timeoutMs: 4000 })
       return
     }
+    // A /compact typed mid-turn is a QUEUE item, never a refusal: the hold is
+    // installed at once, so every line typed after it parks, and the cycle
+    // waits for the running turn. While the turn owns the keyboard, Esc is the
+    // turn's interrupt, so the row must not advertise a cancel it cannot
+    // deliver.
+    const busy = state.working || originAgent.status === 'running'
     const cycle: CompactCycle = {
       preparation: new AbortController(),
-      stage: { phase: input.kind === 'pure' ? 'checking' : 'restruct-plan', startedAt: Date.now(), cancellable: true },
+      stage: {
+        phase: busy ? 'wait-idle' : (input.kind === 'pure' ? 'checking' : 'restruct-plan'),
+        startedAt: Date.now(),
+        cancellable: !busy,
+      },
     }
     cycles.set(originAgent, cycle)
     holdInputs(cycle)
     state.manualCompactionStage = cycle.stage
     state.emit()
+    if (busy) deps.notify(t('compact-queued'), { timeoutMs: 4000 })
 
     const current = () => deps.owner.current() && deps.agent() === originAgent && cycles.get(originAgent) === cycle
     const finish = (): void => {
@@ -571,7 +594,72 @@ export function createManualCompaction(
       holdOwner = undefined
       try { deps.releaseCompact?.() } catch {}
     }
+    const noteCancelled = (): void => {
+      deps.notify(input.kind === 'restruct'
+        ? 'compact-rp: restruct-plan отменён пользователем (Esc). Сжатие НЕ выполнено — /compact или /compact --pure'
+        : t('compact-cancelled'), input.kind === 'restruct' ? { color: 'warning', timeoutMs: 8000 } : undefined)
+    }
+    /** True when the cycle must stop before the next step: the binding moved
+     *  or the user cancelled the wait/preparation. */
+    const stopped = (): boolean => {
+      if (!current()) return true
+      if (cycle.cancelRequested === true) {
+        noteCancelled()
+        return true
+      }
+      return cycle.preparation.signal.aborted
+    }
+    const cycleTask = async (holdSignal: AbortSignal | undefined): Promise<void> => {
+      if (input.kind === 'restruct') {
+        const verdict = await runRestructPlan(ctx, originAgent, cycle, holdSignal)
+        if (stopped()) return
+        if (!verdict.ok) {
+          deps.notify(verdict.reason, { color: 'error', timeoutMs: 12000 })
+          return
+        }
+        deps.notify(verdict.notice, verdict.degraded === true || verdict.stalled === true ? { color: 'warning', timeoutMs: 12000 } : undefined)
+        // A host without runMaintenance: a turn that started while the fork
+        // ran still has to finish before the summary. Esc and Ctrl+C hand the
+        // key to the running turn first, so this row must not advertise a
+        // cancel it cannot deliver.
+        //
+        // The inverted guard is deliberate: this path WAITS for the turn
+        // instead of refusing it, so it is not one of the mid-turn refusals
+        // whose notice owes itself to WORKING_GATE_NOTICES.
+        const waitForTurnBeforeSummary = async (): Promise<boolean> => {
+          if (holdSignal !== undefined || !state.working) return true
+          cycle.stage = { ...cycle.stage, phase: 'wait-idle', cancellable: false }
+          state.manualCompactionStage = cycle.stage
+          state.emit()
+          if (!await waitUntilIdle(() => current() && !cycle.preparation.signal.aborted)) {
+            if (cycle.cancelRequested === true) deps.notify(t('compact-cancelled'))
+            else if (current()) deps.notify(`compact-rp: ход не освободился за ${IDLE_WAIT_MS / 60000} минут — сжатие отменено. Повтори /compact`, { color: 'warning', timeoutMs: 12000 })
+            return false
+          }
+          return !stopped()
+        }
+        if (!await waitForTurnBeforeSummary()) return
+        // The note survives into the next phase on purpose: it is the only
+        // record of why the fork stopped, and a note that lives one
+        // microtask never reaches a rendered frame.
+        cycle.stage = { ...cycle.stage, phase: 'checking', cancellable: true }
+        state.manualCompactionStage = cycle.stage
+        state.emit()
+      }
+      if (stopped()) return
+      await compactNow(originAgent, cycle, holdSignal)
+    }
     const run = async (): Promise<void> => {
+      if (originAgent.status === 'running' || state.working) {
+        if (!await waitForIdle(originAgent, cycle)) {
+          if (cycle.cancelRequested === true) noteCancelled()
+          return
+        }
+        if (!current()) return
+        cycle.stage = { ...cycle.stage, phase: input.kind === 'pure' ? 'checking' : 'restruct-plan', cancellable: true }
+        state.manualCompactionStage = cycle.stage
+        state.emit()
+      }
       // The decision gates the WHOLE cycle: the restruct-plan fork writes to
       // disk, so a vetoed /compact must not start it. Asking before the agent
       // is held also keeps a slow dialog from freezing the session.
@@ -584,77 +672,49 @@ export function createManualCompaction(
         deps.notify(decision.reason ?? t('ext-action-cancelled'), { color: 'warning', timeoutMs: 4000 })
         return
       }
-      if (originAgent.status === 'running' || (deps.agent() === originAgent && state.working)) {
-        deps.notify(t(WORKING_GATE_NOTICES.compact), { color: 'warning' })
-        return
-      }
-      /** True when the cycle must stop before the next step: the binding moved
-       *  or the user cancelled the preparation. */
-      const stopped = (): boolean => {
-        if (!current()) return true
-        if (cycle.cancelRequested === true) {
-          deps.notify(input.kind === 'restruct'
-            ? 'compact-rp: restruct-plan отменён пользователем (Esc). Сжатие НЕ выполнено — /compact или /compact --pure'
-            : t('compact-cancelled'), input.kind === 'restruct' ? { color: 'warning', timeoutMs: 8000 } : undefined)
-          return true
-        }
-        return cycle.preparation.signal.aborted
-      }
-      const cycleTask = async (holdSignal: AbortSignal | undefined): Promise<void> => {
-        if (input.kind === 'restruct') {
-          const verdict = await runRestructPlan(ctx, originAgent, cycle, holdSignal)
-          if (stopped()) return
-          if (!verdict.ok) {
-            deps.notify(verdict.reason, { color: 'error', timeoutMs: 12000 })
+      // A turn may start between the idle wait and the maintenance claim (a
+      // job notice, a goal round). The cycle waits for that one too: a command
+      // the user already gave is never refused. Only a synchronous claim
+      // failure is retried — an error inside the job propagates.
+      for (let attempt = 0; ; attempt += 1) {
+        if (stopped()) return
+        if (originAgent.status === 'running' || (deps.agent() === originAgent && state.working)) {
+          if (!await waitForIdle(originAgent, cycle)) {
+            if (cycle.cancelRequested === true) noteCancelled()
             return
           }
-          deps.notify(verdict.notice, verdict.degraded === true || verdict.stalled === true ? { color: 'warning', timeoutMs: 12000 } : undefined)
-          // A host without runMaintenance: a turn that started while the fork
-          // ran still has to finish before the summary. Esc and Ctrl+C hand the
-          // key to the running turn first, so this row must not advertise a
-          // cancel it cannot deliver.
-          //
-          // The inverted guard is deliberate: this path WAITS for the turn
-          // instead of refusing it, so it is not one of the mid-turn refusals
-          // whose notice owes itself to WORKING_GATE_NOTICES.
-          const waitForTurnBeforeSummary = async (): Promise<boolean> => {
-            if (holdSignal !== undefined || !state.working) return true
-            cycle.stage = { ...cycle.stage, phase: 'wait-idle', cancellable: false }
-            state.manualCompactionStage = cycle.stage
-            state.emit()
-            if (!await waitUntilIdle(() => current() && !cycle.preparation.signal.aborted)) {
-              if (cycle.cancelRequested === true) deps.notify(t('compact-cancelled'))
-              else if (current()) deps.notify(`compact-rp: ход не освободился за ${IDLE_WAIT_MS / 60000} минут — сжатие отменено. Повтори /compact`, { color: 'warning', timeoutMs: 12000 })
-              return false
-            }
-            return !stopped()
-          }
-          if (!await waitForTurnBeforeSummary()) return
-          // The note survives into the next phase on purpose: it is the only
-          // record of why the fork stopped, and a note that lives one
-          // microtask never reaches a rendered frame.
-          cycle.stage = { ...cycle.stage, phase: 'checking', cancellable: true }
-          state.manualCompactionStage = cycle.stage
-          state.emit()
+          continue
         }
-        if (stopped()) return
-        await compactNow(originAgent, cycle, holdSignal)
-      }
-      const maintenance = maintenanceOf(originAgent)
-      if (maintenance === undefined) {
-        await cycleTask(undefined)
+        const maintenance = maintenanceOf(originAgent)
+        if (maintenance === undefined) {
+          // An older host: no maintenance span to own the agent, but the
+          // cycle still waits for the turn instead of refusing.
+          if (!await waitForIdle(originAgent, cycle)) {
+            if (cycle.cancelRequested === true) noteCancelled()
+            return
+          }
+          await cycleTask(undefined)
+          return
+        }
+        let held: Promise<void>
+        try {
+          // Throws synchronously while a turn or another maintenance owns the
+          // agent; nothing was started in that case.
+          held = maintenance(cycleTask)
+        } catch {
+          if (attempt >= 3) {
+            deps.notify('compact-rp: агент занят, цикл сжатия не стартовал. Повтори /compact', { color: 'warning', timeoutMs: 8000 })
+            return
+          }
+          if (!await waitForIdle(originAgent, cycle)) {
+            if (cycle.cancelRequested === true) noteCancelled()
+            return
+          }
+          continue
+        }
+        await held
         return
       }
-      let held: Promise<void>
-      try {
-        // Throws synchronously while a turn or another maintenance owns the
-        // agent; nothing was started in that case.
-        held = maintenance(cycleTask)
-      } catch {
-        deps.notify(t(WORKING_GATE_NOTICES.compact), { color: 'warning' })
-        return
-      }
-      await held
     }
     void run().catch((error: unknown) => {
       if (current()) {
@@ -662,6 +722,7 @@ export function createManualCompaction(
       }
     }).finally(finish)
   }
+
   const compactNow = (originAgent: Agent, cycle: CompactCycle, holdSignal?: AbortSignal): Promise<void> => {
     if (active.has(originAgent)) return Promise.resolve()
     const compactService = serviceForAgent<{
@@ -669,10 +730,6 @@ export function createManualCompaction(
     }>(ctx, originAgent, 'compaction')
     if (!compactService) {
       deps.notify(t('compact-unavailable'), { color: 'warning' })
-      return Promise.resolve()
-    }
-    if (state.working) {
-      deps.notify(t(WORKING_GATE_NOTICES.compact), { color: 'warning' })
       return Promise.resolve()
     }
     const controller = new AbortController()
@@ -695,10 +752,6 @@ export function createManualCompaction(
     let finished = false
     const settled = (async () => {
       try {
-        if (originAgent.status === 'running' || (isCurrent() && state.working)) {
-          if (isCurrent()) deps.notify(t(WORKING_GATE_NOTICES.compact), { color: 'warning' })
-          return
-        }
         const row = {
           startedAt: cycle.stage.startedAt,
           phase: 'prefill' as const,
