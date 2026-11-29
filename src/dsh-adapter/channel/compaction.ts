@@ -362,10 +362,18 @@ export function createManualCompaction(
        *  plan on disk stays the newest thing it knows. */
       const requestCheckpoint = (id: string): void => {
         const send = subagents.sendMessage
-        if (typeof send !== 'function') return
+        if (typeof send !== 'function') {
+          deps.notify('compact-rp: диагностика — у сервиса subagents нет sendMessage', { color: 'warning', timeoutMs: 12_000 })
+          return
+        }
         void send.call(subagents, agent, id, [{ type: 'text', text: RP_CHECKPOINT_NOTE }], { signal })
           .then(() => { showNote('checkpoint') })
-          .catch(() => {})
+          // A swallowed rejection hides whether the host refused the steer or the
+          // target was unknown; the row must say which, or the cycle looks healthy
+          // while the fork was never asked.
+          .catch((error: unknown) => {
+            deps.notify(`compact-rp: просьба о контрольной точке не доставлена — ${String((error as Error)?.message ?? error)}`, { color: 'warning', timeoutMs: 12_000 })
+          })
       }
       const startedAt = Date.now()
       let lastActivity = 0
