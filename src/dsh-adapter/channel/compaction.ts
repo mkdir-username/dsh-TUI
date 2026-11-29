@@ -114,14 +114,21 @@ export interface ForkTickState {
 
 /** The cadence alone, for a child that is still working: a busy fork is asked
  *  to keep its finished sections on disk, while the stall frame stays silent
- *  until the work actually stops. */
+ *  until the work actually stops. The first ask is due at `checkpointMs` — the
+ *  repeat interval paces the asks after it, never the first one, so a probe that
+ *  compresses the lead-in still sees the ask (a never-asked child passes
+ *  `lastAskedAt === startedAt`). */
 export const busyCheckpoint = (state: {
   readonly now: number
   readonly startedAt: number
   readonly lastAskedAt: number
   readonly checkpointMs: number
   readonly checkpointEveryMs: number
-}): boolean => state.now - state.startedAt >= state.checkpointMs && state.now - state.lastAskedAt >= state.checkpointEveryMs
+}): boolean => {
+  if (state.now - state.startedAt < state.checkpointMs) return false
+  if (state.lastAskedAt <= state.startedAt) return true
+  return state.now - state.lastAskedAt >= state.checkpointEveryMs
+}
 
 export const forkTick = (state: ForkTickState, now: number): { readonly kind: 'activity' | 'stall' | 'ask' | 'wait'; readonly lastActivityAt: number; readonly lastAskedAt: number } => {
   if (state.current !== state.lastActivity) return { kind: 'activity', lastActivityAt: now, lastAskedAt: state.lastAskedAt }
@@ -380,11 +387,15 @@ export function createManualCompaction(
        *  overwrites a checkpoint or a stall line, while a checkpoint replaces
        *  the wait and a stall replaces both. */
       const showNote = (note: 'model-wait' | 'checkpoint' | 'stalled'): void => {
-        if (settled) return
-        if (cycles.get(agent) !== cycle || cycle.stage.phase !== 'restruct-plan') return
-        if (cycle.stage.note === 'stalled') return
+        if (settled) { rpTrace(`note:dropped:${note}:settled`); return }
+        if (cycles.get(agent) !== cycle || cycle.stage.phase !== 'restruct-plan') {
+          rpTrace(`note:dropped:${note}:cycle=${cycles.get(agent) === cycle ? 'same' : 'other'} phase=${cycle.stage.phase}`)
+          return
+        }
+        if (cycle.stage.note === 'stalled') { rpTrace(`note:dropped:${note}:stalled`); return }
         if (note === 'model-wait' && cycle.stage.note !== undefined) return
         cycle.stage = { ...cycle.stage, note }
+        rpTrace(`note:set:${note} bound=${deps.agent() === agent}`)
         if (deps.agent() !== agent) return
         state.manualCompactionStage = cycle.stage
         state.emit()
@@ -401,11 +412,12 @@ export function createManualCompaction(
           return
         }
         void send.call(subagents, agent, id, [{ type: 'text', text: RP_CHECKPOINT_NOTE }], { signal })
-          .then(() => { showNote('checkpoint') })
+          .then(() => { rpTrace('ask:delivered'); showNote('checkpoint') })
           // A swallowed rejection hides whether the host refused the steer or the
           // target was unknown; the row must say which, or the cycle looks healthy
           // while the fork was never asked.
           .catch((error: unknown) => {
+            rpTrace(`ask:failed:${String((error as Error)?.message ?? error)}`)
             deps.notify(`compact-rp: просьба о контрольной точке не доставлена — ${String((error as Error)?.message ?? error)}`, { color: 'warning', timeoutMs: 12_000 })
           })
       }

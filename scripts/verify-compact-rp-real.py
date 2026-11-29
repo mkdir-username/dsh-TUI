@@ -13,6 +13,13 @@ import pty
 import signal
 import subprocess
 import sys
+
+def size_pty(fd):
+    """Даёт PTY окно: у openpty() размер 0x0, и TUI рисует в минимальную
+    ширину, где строка компакции теряет деталь (просьба о контрольной точке
+    не попадала на экран именно поэтому)."""
+    import fcntl, struct, termios
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
 import time
 
 FORK = '/Users/username/Docs/dsh-tui-fork'
@@ -31,6 +38,7 @@ open(os.path.join(WS, '.dev', 'demo', 'context.md'), 'w').write('# Context: demo
 env = {**os.environ, 'TERM': 'xterm-256color',
        'DSH_TUI_RP_CHECKPOINT_MS': '6000', 'DSH_TUI_RP_HANG_MS': '120000'}
 master, slave = pty.openpty()
+size_pty(slave)
 proc = subprocess.Popen(['node', BOOT], cwd=WS, env=env, stdin=slave, stdout=slave, stderr=slave, preexec_fn=os.setsid)
 os.close(slave)
 

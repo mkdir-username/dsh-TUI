@@ -15,6 +15,13 @@ import shutil
 import signal
 import subprocess
 import sys
+
+def size_pty(fd):
+    """Даёт PTY окно: у openpty() размер 0x0, и TUI рисует в минимальную
+    ширину, где строка компакции теряет деталь (просьба о контрольной точке
+    не попадала на экран именно поэтому)."""
+    import fcntl, struct, termios
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
 import time
 
 FORK = '/Users/username/Docs/dsh-tui-fork'
@@ -56,6 +63,7 @@ env.setdefault('OLLAMA_GUARD_TOKEN', 'ollama-guard')
 env.setdefault('DSH_LLM_ROUTE', 'opencode')
 subprocess.run(['/Users/username/.claude/bin/ollama-guard-ensure'], capture_output=True, check=False)
 master, slave = pty.openpty()
+size_pty(slave)
 proc = subprocess.Popen(['node', BOOT, '--resume', SID], cwd=WS, env=env,
                         stdin=slave, stdout=slave, stderr=slave, preexec_fn=os.setsid)
 os.close(slave)

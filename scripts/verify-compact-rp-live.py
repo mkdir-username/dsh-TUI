@@ -25,6 +25,13 @@ import shutil
 import signal
 import subprocess
 import sys
+
+def size_pty(fd):
+    """Даёт PTY окно: у openpty() размер 0x0, и TUI рисует в минимальную
+    ширину, где строка компакции теряет деталь (просьба о контрольной точке
+    не попадала на экран именно поэтому)."""
+    import fcntl, struct, termios
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 40, 120, 0, 0))
 import time
 
 HOME = '/tmp/dsh-fixture-home-rp'
@@ -187,6 +194,7 @@ def boot(home, workspace, session):
         # shared, and it overrides the inherited (possibly recycled) boot dir.
         env['DSH_PROFILE_DIR'] = profile
     master, slave = pty.openpty()
+    size_pty(slave)
     proc = subprocess.Popen(['node', BOOT, '--resume', session], cwd=workspace, env=env,
                             stdin=slave, stdout=slave, stderr=slave, preexec_fn=os.setsid)
     os.close(slave)

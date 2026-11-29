@@ -251,6 +251,16 @@ function watchNotes(channel) {
   check('scene E: a long busy pass keeps asking', busyCheckpoint({ ...base, now: 30 * 60_000, lastAskedAt: 26 * 60_000 }) === true)
 }
 
+// ── scene F: the first ask is due at the lead-in, not the repeat interval ─
+{
+  // The probe compresses the lead-in to seconds and leaves the repeat interval
+  // at minutes; a first ask paced by the interval never arrives inside the probe.
+  const base = { startedAt: 0, lastAskedAt: 0, checkpointMs: 6_000, checkpointEveryMs: 4 * 60_000 }
+  check('scene F: a short lead-in stays silent before its window', busyCheckpoint({ ...base, now: 5_999 }) === false)
+  check('scene F: a short lead-in asks at its window', busyCheckpoint({ ...base, now: 6_000 }) === true)
+  check('scene F: after the first ask the repeat interval rules', busyCheckpoint({ ...base, now: 7_000, lastAskedAt: 6_000 }) === false)
+}
+
 rmSync(root, { recursive: true, force: true })
 console.log(failed === 0 ? 'compact-rp checkpoint OK' : `compact-rp checkpoint FAILED (${failed})`)
 process.exit(failed === 0 ? 0 : 1)
