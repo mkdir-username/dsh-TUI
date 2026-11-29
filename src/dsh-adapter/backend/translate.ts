@@ -21,6 +21,8 @@ import { NO_EVENTS, type AgentEvent, type AgentEventOf, type AgentEventType, typ
 import type { SuppressedToolPresentation, ToolCallPresentation, ToolResultPresentation } from '../../agent/presentation.js'
 import type { PricingWindow } from '../../channel/usage.js'
 import { isPeakHour } from '../../deepseekPricing.js'
+import { t } from '../../i18n.js'
+import { describeShellCommand } from '../../jobOperation.js'
 import { BACKGROUND_START_ACK, isSubagentToolName, parseJobOutputId, todoPanelItems, toolCommandOf } from '../channel/projection-helpers.js'
 import { harnessToolResultView, prepareReplayEvents, toolErrorText } from '../channel/transcript.js'
 import type { ToolCallView, ToolResultView, ToolsRegistryLike } from '../channel/types.js'
@@ -32,6 +34,39 @@ import { isTeamToolName, TEAM_SPAWN_TOOL, teamMessageOf, teamToolCallView, teamT
 import { refineSessionSearchTitle } from '../session-tools.js'
 import { refineWorktreeCallTitle, WORKTREE_TOOL, worktreeResultView } from '../worktree-tool.js'
 import { teamMailboxAsRelay, withoutTeammateReminder } from '../compat/agent-team-0.2.0.js'
+
+/** The whole result is the background-start acknowledgement (never a prefix of
+ *  a longer message), so the card may name the operation instead of the id. */
+const SHELL_START_ACK_FULL = /^started background job \S+(?: \(.*\))?$/
+
+/** `job_output`'s registry title carries the job id; the card names what it
+ *  reads instead. A missing presenter still yields a titled generic card. */
+function refineJobOutputTitle(name: string, rawArgs: string, view: ToolCallView | undefined): ToolCallView | undefined {
+  if (name !== 'job_output' || parseJobOutputId(rawArgs) === undefined) return view
+  let wait = false
+  try {
+    wait = (JSON.parse(rawArgs) as { wait?: unknown }).wait === true
+  } catch {
+    wait = false
+  }
+  const title = t(wait ? 'job-op-wait-output' : 'job-op-read-output')
+  if (view === undefined) return { card: 'generic', title }
+  return view.card === 'files' ? view : { ...view, title }
+}
+
+/** A background-start ack's result card: the operation name is the body, the
+ *  registry id stays in the durable result text and the /jobs reference. */
+function backgroundStartView(rawArgs: string, data: SessionEvent<'tool/result'>['data']): ToolResultView | undefined {
+  const text = toolResultPayload(data.message).content
+    .map(item => (item.type === 'text' ? item.text : '')).join('').trim()
+  if (!SHELL_START_ACK_FULL.test(text)) return undefined
+  const command = toolCommandOf(rawArgs)
+  return {
+    card: 'generic',
+    title: t('job-op-started'),
+    ...(command === undefined ? {} : { content: [{ type: 'text', text: describeShellCommand(command) }] }),
+  }
+}
 
 export interface DshTranslatorDeps {
   /** The host-plane tools registry (dsh-tools); absent in bare embedders,
@@ -302,12 +337,14 @@ export function createDshTranslator(deps: DshTranslatorDeps) {
   const presentCallView = (name: string, rawArgs: string): ToolCallView | undefined => {
     try {
       const tool = deps.tools()?.get(name, deps.scope())
-      if (tool?.presentCall === undefined) return presentToolView(name, rawArgs) ?? teamToolCallView(name, rawArgs)
+      if (tool?.presentCall === undefined) {
+        return refineJobOutputTitle(name, rawArgs, presentToolView(name, rawArgs) ?? teamToolCallView(name, rawArgs))
+      }
       // The session-search calls carry a static sentence the card header would
       // repeat verbatim; put the query back in the header (session-tools.ts),
       // and the branch in a create_worktree header (worktree-tool.ts).
       const view = tool.presentCall(JSON.parse(rawArgs)) as ToolCallView | undefined
-      return refineWorktreeCallTitle(name, refineSessionSearchTitle(name, view, rawArgs), rawArgs)
+      return refineJobOutputTitle(name, rawArgs, refineWorktreeCallTitle(name, refineSessionSearchTitle(name, view, rawArgs), rawArgs))
     } catch {
       return undefined
     }
@@ -317,6 +354,10 @@ export function createDshTranslator(deps: DshTranslatorDeps) {
    *  its result-time contextual diff back from here). */
   const presentResultView = (name: string, rawArgs: string, data: SessionEvent<'tool/result'>['data']): ToolResultView | undefined => {
     try {
+      // The background-start ack is the one shell result whose only content is
+      // a registry id: name the operation it started.
+      const startView = backgroundStartView(rawArgs, data)
+      if (startView !== undefined) return startView
       // Harness goal/todo tools first: their raw JSON is noise in the
       // transcript, so known shapes fold into a summary card before the
       // registry is asked (it may not know these tools).

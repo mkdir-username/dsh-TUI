@@ -133,7 +133,17 @@
         "startedAt": 1767571200009,
         "durationMs": 5,
         "resultText": "started background job job-7 (Build)",
-        "resultFull": "started background job job-7 (Build)"
+        "resultFull": "started background job job-7 (Build)",
+        "resultView": {
+          "card": "generic",
+          "title": "Started in the background",
+          "content": [
+            {
+              "type": "text",
+              "text": "Build"
+            }
+          ]
+        }
       }
     },
     {
@@ -148,6 +158,10 @@
         "argsText": "{\"job_id\":\"job-7\"}",
         "argsFull": "{\"job_id\":\"job-7\"}",
         "status": "ok",
+        "callView": {
+          "card": "generic",
+          "title": "Read background output"
+        },
         "startedAt": 1767571200010,
         "durationMs": 5,
         "resultText": "compiling fixtures... done in 3s",
@@ -467,7 +481,17 @@
         "startedAt": 1767571200009,
         "durationMs": 5,
         "resultText": "started background job job-7 (Build)",
-        "resultFull": "started background job job-7 (Build)"
+        "resultFull": "started background job job-7 (Build)",
+        "resultView": {
+          "card": "generic",
+          "title": "Started in the background",
+          "content": [
+            {
+              "type": "text",
+              "text": "Build"
+            }
+          ]
+        }
       }
     },
     {
@@ -482,6 +506,10 @@
         "argsText": "{\"job_id\":\"job-7\"}",
         "argsFull": "{\"job_id\":\"job-7\"}",
         "status": "ok",
+        "callView": {
+          "card": "generic",
+          "title": "Read background output"
+        },
         "startedAt": 1767571200010,
         "durationMs": 5,
         "resultText": "compiling fixtures... done in 3s",

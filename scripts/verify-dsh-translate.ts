@@ -262,6 +262,22 @@ check('harness goal/todo results carry a presentation', results.some(event => ev
 check('job_output read → task.output', of(live, 'task.output').some(event => event.taskId === 'job-7' && event.callId === 'call_job_1'))
 check('background start ack → task.start with full command', of(live, 'task.start').some(event => event.taskId === 'job-7' && event.command === 'npm run build' && event.callId === 'call_bash_2'))
 
+// The two registry-id titles a background job used to leak: the start ack's
+// result card and the job_output call card. Both name the operation instead.
+const ackResult = of(live, 'tool.result').filter(event => event.callId === 'call_bash_2').find(event => event.presentation !== undefined)
+check(
+  'background start ack → named card, never the registry id',
+  ackResult?.presentation?.title === t('job-op-started')
+  && JSON.stringify(ackResult?.presentation).includes('Build')
+  && !JSON.stringify(ackResult?.presentation).includes('job-7'),
+)
+const outputCall = of(live, 'tool.call').filter(event => event.callId === 'call_job_1').find(event => event.presentation !== undefined)
+check(
+  'job_output card title drops the registry id',
+  outputCall?.presentation?.title === t('job-op-read-output')
+  && !JSON.stringify(outputCall?.presentation).includes('job-7'),
+)
+
 // request/context, header, system, session metadata, plugin events
 check('request/context → context.capacity', of(live, 'context.capacity').some(event => event.contextWindow === 64000))
 const headers = of(live, 'request.header')
