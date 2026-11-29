@@ -955,6 +955,18 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
           seq: event.seq,
         })
         deps.rowIds.value += 1
+      } else {
+        // Every other hook injection is still a message the model received: the
+        // verdict above is one shape, and dropping the rest left the statusline
+        // reminder and a memory brief invisible (2026-11-29: six
+        // `hooks-claude-code` messages in 6000 events, not one row).
+        const firstLine = plain.split('\n').find(line => line.trim() !== '') ?? ''
+        appendRow({
+          id: deps.rowIds.value, kind: 'notice', text: delivered ?? plain,
+          noticeTitle: firstLine === '' ? '⚡ hook' : `⚡ hook · ${cleanRenderText(firstLine, NOTICE_HEADER_CELLS)}`,
+          noticeLabel: t('notice-event-label'), seq: event.seq,
+        })
+        deps.rowIds.value += 1
       }
       return
     }

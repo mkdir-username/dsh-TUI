@@ -36,6 +36,14 @@
       "noticeTitle": "⚡ delegation-handoff",
       "noticeLabel": "Session event",
       "seq": 4
+    },
+    {
+      "id": 4,
+      "kind": "notice",
+      "text": "STATUSLINE GOAL — a new turn, the goal of the last turn is stale.",
+      "noticeTitle": "⚡ hook · STATUSLINE GOAL — a new turn, the goal of the last turn is stale.",
+      "noticeLabel": "Session event",
+      "seq": 5
     }
   ],
   "tokens": {
@@ -82,7 +90,7 @@
   "tps": null,
   "tpsSamples": [],
   "mainCost": {},
-  "nextRowId": 4,
+  "nextRowId": 5,
   "inputConvergence": {
     "cancelInFlight": false
   },
@@ -102,7 +110,8 @@
     "#2 user/message | rows=2 streaming=[] spin=requesting working=1 tools=0 chars=0 goal=- todos=0 compaction=-",
     "#3 user/message | rows=3 streaming=[] spin=requesting working=1 tools=0 chars=0 goal=- todos=0 compaction=-",
     "#4 user/message | rows=4 streaming=[] spin=requesting working=1 tools=0 chars=0 goal=- todos=0 compaction=-",
-    "#5 step/start | rows=4 streaming=[] spin=requesting working=1 tools=0 chars=0 goal=- todos=0 compaction=-",
-    "settleStreaming | rows=4 streaming=[] spin=requesting working=1 tools=0 chars=0 goal=- todos=0 compaction=-"
+    "#5 user/message | rows=5 streaming=[] spin=requesting working=1 tools=0 chars=0 goal=- todos=0 compaction=-",
+    "#6 step/start | rows=5 streaming=[] spin=requesting working=1 tools=0 chars=0 goal=- todos=0 compaction=-",
+    "settleStreaming | rows=5 streaming=[] spin=requesting working=1 tools=0 chars=0 goal=- todos=0 compaction=-"
   ]
 }

@@ -253,6 +253,12 @@ try {
         action: { command: 'handoff-rate', input: `${numbers[index]} @${events[index]!.seq}` },
         controllerTitle: title,
       })),
+      // Hook injections without a controller heading are still messages the model
+      // received: each gets its own ⚡ hook row instead of disappearing (2026-11-29).
+      ...headers.slice(7).map((_text, index) => ({
+        kind: 'notice', text: controllerBodies[7 + index], seq: events[7 + index]!.seq,
+        action: undefined, controllerTitle: undefined,
+      })),
       {
         kind: 'notice', text: headers[0] + '\nUNRELATED SOURCE BODY', seq: foreign.seq,
         action: undefined, controllerTitle: undefined,

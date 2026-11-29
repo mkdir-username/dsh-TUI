@@ -122,5 +122,15 @@ const replay = (events: readonly unknown[]) => {
   check('project: an unknown producer without a form still shows its text', (rows[0]?.text ?? '').includes('fallback condition'), rows.map(candidate => candidate.text))
 }
 
+{
+  const events = translator().translateEvent(
+    message({ kind: 'hooks-claude-code' }, 'STATUSLINE GOAL — a new turn, the goal of the last turn is stale.\nUpdate it with the first call.'),
+  )
+  const rows = replay(events as readonly unknown[])
+  const row = rows.find(candidate => candidate.kind === 'notice')
+  check('project: a plain hook injection gets a hook row', (row?.noticeTitle ?? '').startsWith('⚡ hook · STATUSLINE GOAL'), row?.noticeTitle)
+  check('project: the hook row carries the delivered text', (row?.text ?? '').includes('Update it with the first call'), row?.text)
+}
+
 console.log(failures === 0 ? `PASS ${total}/${total} checks` : `FAIL ${failures}/${total} checks`)
 process.exit(failures === 0 ? 0 : 1)

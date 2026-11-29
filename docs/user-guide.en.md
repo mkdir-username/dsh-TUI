@@ -497,7 +497,10 @@ settled background job (`⚡ tool-jobs · bash-1 completed`), a peer agent's mes
 (`⚡ agent-message`), or a context rebuild
 (`⚡ skill-catalog · 29.8K chars`, header only — the prompt itself is not drawn).
 A settlement, a relay and any producer without a known form carry their text
-under the header; the click folds or unfolds the body. The rows are derived from
+under the header; the click folds or unfolds the body. A hook's own reminder — a
+stop-hook refusal, a memory brief, the statusline goal line — gets the same row
+under the `⚡ hook` header, while the controller verdict keeps its own `⚖` row and
+its rating click. The rows are derived from
 the session log, so a resumed session shows the events it received too.
 
 ### 4.5 Side question /btw

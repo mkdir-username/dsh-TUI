@@ -557,6 +557,7 @@ function inboundNotices(): Fixture {
   log.surface('user/message', userMessage('msg-n2', [], { kind: 'tool-jobs', form: 'notice', summary: 'bash-1 completed' }))
   log.surface('user/message', userMessage('msg-n3', [text('catalog '.repeat(4000))], { kind: 'skill-catalog', form: 'catalog' }))
   log.surface('user/message', userMessage('msg-n4', [text('Handoff from the reviewer: the plan contradicts itself on the fallback condition.')], { kind: 'delegation-handoff' }))
+  log.surface('user/message', userMessage('msg-n5', [text('STATUSLINE GOAL — a new turn, the goal of the last turn is stale.')], { kind: 'hooks-claude-code' }))
   log.add('step/start', { turn: 1, step: 1 })
   return {
     name: 'inbound-notices',
