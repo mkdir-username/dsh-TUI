@@ -15,10 +15,11 @@
  */
 import stripAnsi from 'strip-ansi'
 import type { ChannelUi } from '../adapter/ports/channel-ui.js'
-import type { ChatRow, SelectionAttachment, TodoPanelItem, ToolCallView, TurnOutcome, TurnUsageSummary } from '../adapter/ports/channel-view.js'
+import type { BackgroundJobState, ChatRow, SelectionAttachment, TodoPanelItem, ToolCallView, TurnOutcome, TurnUsageSummary } from '../adapter/ports/channel-view.js'
 import { markChannelReadDirty } from '../adapter/channel/read-view.js'
 import type { AgentEvent, AgentEventMeta, AgentEventOf, ContentBlockView, GoalSnapshot, ImageRef, UsageDelta } from '../agent/events.js'
 import { t } from '../i18n.js'
+import { describeOperation } from '../jobOperation.js'
 import { logForDebugging } from '../utils/debug.js'
 import { laneOf } from './activity.js'
 import { buildQuestionRecord, parseQuestionRecordAnswers, parseQuestionRecordQuestions } from './question-record.js'
@@ -51,11 +52,26 @@ export interface ProjectionState extends Mutable<Pick<ChannelUi,
   | 'thinkingFold' | 'activeToolCount' | 'spinnerMode' | 'goal' | 'contextSegments' | 'tokens' | 'mainCost'
   | 'model' | 'lastUsage' | 'turnUsage' | 'turnOutcome' | 'lastUserText' | 'responseChars' | 'tps' | 'cancelPending' | 'working'
   | 'compaction' | 'turnStart' | 'contextWindow' | 'reasoningEffort' | 'sessionTitle' | 'agentPreset' | 'sessionColor'
-  | 'costReport' | 'workingDirectory'
+  | 'costReport' | 'workingDirectory' | 'backgroundJobs'
 >> {
   rows: ChatRow[]
   tpsSamples: { tps: number; at: number }[]
   todos: TodoPanelItem[]
+}
+
+/**
+ * A `tool-jobs` settlement notice names its job by the registry id
+ * (`bash-7 completed`). When this session still knows that job, the row names
+ * the operation instead — the same name every other surface shows. An unknown
+ * id (a resumed transcript whose roster has not loaded) keeps the producer's
+ * wording rather than inventing a name.
+ */
+function nameJobNotice(summary: string, jobs: readonly BackgroundJobState[]): string {
+  if (summary === '' || jobs.length === 0) return summary
+  const at = summary.indexOf(' ')
+  if (at <= 0) return summary
+  const job = jobs.find(candidate => candidate.id === summary.slice(0, at))
+  return job === undefined ? summary : `${describeOperation(job)} ${summary.slice(at + 1)}`
 }
 
 /** Plugin custom-entry renderer (tuiRenderers seam), structurally. */
@@ -895,7 +911,9 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
     // rebuild carries 16–49 KB of prompt and only its header is kept.
     if (event.source === 'notification') {
       const kind = event.noticeKind ?? event.noticeForm ?? 'context'
-      const summary = event.noticeSummary ?? ''
+      const summary = event.noticeKind === 'tool-jobs'
+        ? nameJobNotice(event.noticeSummary ?? '', state.backgroundJobs)
+        : (event.noticeSummary ?? '')
       const header = `⚡ ${kind}${summary === '' ? '' : ` · ${cleanRenderText(summary, NOTICE_HEADER_CELLS)}`}`
       // A settlement, a peer relay and an unknown producer (a handoff note without a
       // `form`) carry text the human must read; a context rebuild carries the prompt

@@ -74,8 +74,8 @@ type Event = { source?: string; noticeKind?: string; noticeForm?: string; notice
 }
 
 // ── B: the projector gives the message a row ───────────────────────────
-const projectorFor = () => {
-  const state = { ...createInitialChannelView({ model: 'm', provider: 'p', cwd: '/fixture' }, { agentId: 'a', sessionId: 's', mode: { id: 'normal', name: 'Normal' } as never, cwdDescription: '/fixture' }), emit: () => undefined } as unknown as Parameters<typeof createChannelProjection>[0]
+const projectorFor = (backgroundJobs: readonly unknown[] = []) => {
+  const state = { ...createInitialChannelView({ model: 'm', provider: 'p', cwd: '/fixture' }, { agentId: 'a', sessionId: 's', mode: { id: 'normal', name: 'Normal' } as never, cwdDescription: '/fixture' }), emit: () => undefined, backgroundJobs } as unknown as Parameters<typeof createChannelProjection>[0]
   const projector = createChannelProjection(state, {
     rowIds: { value: 0 },
     resetContextWarning: () => undefined,
@@ -92,6 +92,27 @@ const replay = (events: readonly unknown[]) => {
   const { state, projector } = projectorFor()
   projector.apply(events as never, { replay: true })
   return state.rows
+}
+
+{
+  // A settled job's notice names the operation once the roster knows the job;
+  // an unknown id (resume before the roster loads) keeps the producer summary.
+  const jobs = [{ id: 'bash-7', kind: 'bash', label: 'sleep 30', status: 'completed', startedAt: 0, outputLines: [] }]
+  const events = translator().translateEvent(
+    notice('tool-jobs', 'notice', 'Background job bash-7 completed.', 'bash-7 completed'),
+  )
+  const { state, projector } = projectorFor(jobs)
+  projector.apply(events as never, { replay: true })
+  const row = state.rows.find(candidate => candidate.kind === 'notice')
+  check('project: a job notice names the operation', (row?.noticeTitle ?? '') === '⚡ tool-jobs · Wait 30s completed', row?.noticeTitle)
+}
+{
+  const events = translator().translateEvent(
+    notice('tool-jobs', 'notice', 'Background job bash-7 completed.', 'bash-7 completed'),
+  )
+  const rows = replay(events as readonly unknown[])
+  const row = rows.find(candidate => candidate.kind === 'notice')
+  check('project: an unknown job keeps the producer summary', (row?.noticeTitle ?? '') === '⚡ tool-jobs · bash-7 completed', row?.noticeTitle)
 }
 
 {
