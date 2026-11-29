@@ -234,4 +234,66 @@ const fallbackChannel = createChannel(ctx, fallbackAgent, {
 fallbackChannel.interruptAndDeliver(['兜底投递'])
 check('no-whenIdle agent still receives the wake', await settled(() => fallbackCalls.length === 1 && fallbackChannel.pending.length === 1), JSON.stringify(fallbackCalls))
 
+// ---- a user steer releases the foreground wait it would queue behind -----
+// The park must run AFTER the message is in the agent's inbox: releasing the
+// wait first lets the turn cross the step boundary without the message and
+// the steer slips a step. The seam is the one the background key asks.
+{
+  const parkOrder = []
+  const steerSeenAtPark = []
+  const parkAgent = {
+    id: 'a1',
+    status: 'running',
+    session: { id: 's1', seq: 0, events: [] },
+    ctx: stubAgentCtx,
+    messages: [],
+    steer(message) {
+      parkOrder.push('steer')
+      parkAgent.messages.push(message)
+    },
+  }
+  const parkChannel = createChannel(ctx, parkAgent, {
+    model: 'deepseek-chat',
+    cwd: '/tmp',
+    provider: 'deepseek',
+    activity: false,
+  })
+  globalThis[Symbol.for('dsh.tool-park')] = {
+    requestAny() {
+      steerSeenAtPark.push(parkAgent.messages.length)
+      parkOrder.push('park')
+      return { callId: 'call-1', command: 'bats suite.bats' }
+    },
+  }
+  parkChannel.steer('steer me', [], { parkForeground: true })
+  check('a steer asks the park seam', await settled(() => parkOrder.length === 2), JSON.stringify(parkOrder))
+  check('the steer is in the inbox before the wait is released', steerSeenAtPark[0] === 1 && parkOrder[0] === 'steer', JSON.stringify(parkOrder))
+  check('the park is named in a toast', parkChannel.notifications.some(item => item.text.includes('bats suite.bats')), JSON.stringify(parkChannel.notifications.map(item => item.text)))
+  // A second steer asks again — the seam, not the channel, decides whether
+  // anything still waits.
+  parkChannel.steer('steer again', [], { parkForeground: true })
+  check('a second steer asks the seam again', await settled(() => parkOrder.length === 4), JSON.stringify(parkOrder))
+  // An agent-authored steer (a /jobs kill notice) is not addressed to the
+  // foreground call: it must never end one behind the model's back.
+  delete globalThis[Symbol.for('dsh.tool-park')]
+  let askedAgain = 0
+  globalThis[Symbol.for('dsh.tool-park')] = { requestAny() { askedAgain += 1; return null } }
+  parkChannel.steer('job notice')
+  check(
+    'a plain steer does not ask the park seam',
+    await settled(() => parkAgent.messages.length === 3) && askedAgain === 0,
+    JSON.stringify({ askedAgain, messages: parkAgent.messages.length }),
+  )
+  // No seam at all (an older host, a stub) stays silent: the steer is
+  // delivered exactly as before.
+  delete globalThis[Symbol.for('dsh.tool-park')]
+  const noticesBefore = parkChannel.notifications.length
+  parkChannel.steer('seamless', [], { parkForeground: true })
+  check(
+    'a channel with no seam stays silent',
+    await settled(() => parkAgent.messages.length === 4) && parkChannel.notifications.length === noticesBefore,
+    JSON.stringify(parkChannel.notifications.map(item => item.text)),
+  )
+}
+
 process.exit(failed)

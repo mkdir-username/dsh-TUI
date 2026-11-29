@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto'
 import type { AgentSession, CancelOutcome } from '../../agent/session.js'
 import { t } from '../../i18n.js'
 import { touchSession } from '../../sessionHistory.js'
-import type { AttachedContext, ChannelState, ComposerImageRef, ComposerSubmission, PendingMessage } from './types.js'
+import { parkForegroundWait } from '../../channel/foreground-park.js'
+import type { AttachedContext, ChannelState, ComposerImageRef, ComposerSubmission, PendingMessage, SteerOptions } from './types.js'
 
 export interface InputConvergence {
   cancelInFlight: boolean
@@ -31,7 +32,7 @@ export interface InputConvergence {
   provisionalDockIds?: string[]
 }
 export function createInputActions(
-  getState: () => Pick<ChannelState, 'agentId' | 'pending' | 'cancelPending' | 'emit' | 'notify' | 'backendCapabilities' | 'status' | 'ready'>,
+  getState: () => Pick<ChannelState, 'agentId' | 'pending' | 'cancelPending' | 'emit' | 'notify' | 'backendCapabilities' | 'status' | 'ready' | 'jobControl' | 'backgroundJobs'>,
   getSession: () => AgentSession,
   owner: { assertActive(): void },
   input: InputConvergence,
@@ -75,20 +76,31 @@ export function createInputActions(
 
     /** Steer a message into the RUNNING turn (Codex/pi semantics): it is
      *  injected at the next step boundary of the current turn and the agent
-     *  continues without stopping — faster than followup, never an abort. */
-    steer(text, images = []) {
+     *  continues without stopping — faster than followup, never an abort.
+     *  With `options.parkForeground` the channel also releases the oldest
+     *  foreground wait (job-output read, shell call, delegation, workflow)
+     *  once the message is accepted: the call returns an ack, its work keeps
+     *  running, and the message is heard at the next step instead of behind
+     *  a command that may run for minutes. */
+    steer(text, images = [], options?: SteerOptions) {
       owner.assertActive()
       const state = getState()
       const trimmed = text.trim()
       if (!trimmed) return
       touch(state.agentId)
-      // Same tui/input decision pass as submit; the delivery re-validates
-      // the live agent after the await. Official dsh-agent rc.6: steer() is
-      // synchronous void — the message enters the next-step inbox; a
-      // rejected step leaves it parked for the next wake, and the inbox
-      // events retire the preview (claimed → turn boundary, discarded →
-      // cancel).
-      dispatchUserText(trimmed, 'steer', images)
+      // Same tui/input decision pass as submit; the delivery
+      // re-validates the live agent after the await. Official dsh-agent
+      // rc.6: steer() is synchronous void — the message enters the
+      // next-step inbox; a rejected step leaves it parked for the next
+      // wake, and the inbox events retire the preview (claimed → turn
+      // boundary, discarded → cancel).
+      // Ask the seam only after the inbox has the message (see onAccepted in
+      // input-delivery): parking first would let the boundary pass without
+      // the steer.
+      const park = options?.parkForeground === true
+        ? (): void => { parkForegroundWait(getState()) }
+        : undefined
+      dispatchUserText(trimmed, 'steer', images, undefined, undefined, park)
     },
 
     /** Pull a pending message back out of the inbox (Alt+Up): it returns to
