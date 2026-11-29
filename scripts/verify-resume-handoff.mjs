@@ -44,6 +44,28 @@ try {
     replayed,
   )
 
+  // 1b. `ds` gets the session's name, the way `/resume` showed it: the wrapper
+  //     resolves it back, so the hint no longer needs a raw id there. The route
+  //     flags stay in front of the resume flag, and a title with quotes stays
+  //     copy-pasteable.
+  const named = resumeCommand(undefined, SESSION, OLLAMA, "Фикс Delegate: reading 'id' of undefined")
+  check(
+    'ds hint names the session and quotes it',
+    named === "ds --ollama -r 'Фикс Delegate: reading '\\''id'\\'' of undefined'",
+    named,
+  )
+  const folded = resumeCommand(undefined, SESSION, OLLAMA, '  Аудит   требований\nCRITICAL_EDIT  ')
+  check('ds hint folds a multi-line title to one line', folded === "ds --ollama -r 'Аудит требований CRITICAL_EDIT'", folded)
+  const longName = resumeCommand(undefined, SESSION, OLLAMA, 'x'.repeat(101))
+  check('a first-prompt excerpt keeps the id', longName === `DSH_TUI_RESUME_SESSION=${SESSION} ds --ollama`, longName)
+  check('an empty title keeps the id', resumeCommand(undefined, SESSION, OLLAMA, '  ') === `DSH_TUI_RESUME_SESSION=${SESSION} ds --ollama`)
+  process.env[LAUNCHER_ENV] = 'dsh-tui'
+  check(
+    'another launcher keeps the env handoff',
+    resumeCommand(undefined, SESSION, OLLAMA, 'Name') === `DSH_TUI_RESUME_SESSION=${SESSION} dsh-tui`,
+  )
+  process.env[LAUNCHER_ENV] = 'ds --ollama'
+
   // 2. No launcher + a route the bare composition cannot mount: the hint keeps
   //    the composition but must say the route has to be supplied.
   delete process.env[LAUNCHER_ENV]
