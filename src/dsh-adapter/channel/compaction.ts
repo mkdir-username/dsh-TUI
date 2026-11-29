@@ -361,6 +361,7 @@ export function createManualCompaction(
        *  flight at the nearest step boundary and keeps writing the rest, so the
        *  plan on disk stays the newest thing it knows. */
       const requestCheckpoint = (id: string): void => {
+        deps.notify('compact-rp: диагностика — просьба вызвана', { color: 'warning', timeoutMs: 12_000 })
         const send = subagents.sendMessage
         if (typeof send !== 'function') {
           deps.notify('compact-rp: диагностика — у сервиса subagents нет sendMessage', { color: 'warning', timeoutMs: 12_000 })
