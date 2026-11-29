@@ -341,6 +341,7 @@ export function createManualCompaction(
         signal,
         delivery: 'caller',
       })
+      deps.notify(`diag activation ok: childId=${String((activation as { childId?: unknown }).childId)}`, { color: 'warning', timeoutMs: 12_000 })
       const childId = typeof activation.childId === 'string' ? activation.childId : undefined
       const produced = (): number => childId === undefined ? 0 : deps.childActivity?.(childId) ?? 0
       let settled = false
@@ -447,6 +448,7 @@ export function createManualCompaction(
         if (watchTimer !== undefined) clearInterval(watchTimer)
       }
     } catch (error: unknown) {
+      deps.notify(`diag activation failed: ${String((error as Error)?.message ?? error)}`, { color: 'warning', timeoutMs: 12_000 })
       // The stall stop is the only one the fork's own watchdog makes: the child
       // produced nothing for RP_HANG_MS, so the plan on disk is all there is
       // and the compaction still runs. Checked before the cancel branch because
