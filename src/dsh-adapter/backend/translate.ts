@@ -171,6 +171,12 @@ type GoalChangePayload = {
 const textOf = (content: readonly ContentBlock[] | undefined): string =>
   (content ?? []).map(block => (block.type === 'text' ? block.text : '')).join('').trim()
 
+// A producer writes its notice as several blocks ("…finished." / "Its closing message:" /
+// the message itself). `textOf` joins them without a separator, so the row read
+// "…more.Its closing message:verdict: STOP" (2026-11-29, seq 5991).
+const noticeTextOf = (content: readonly ContentBlock[] | undefined): string =>
+  (content ?? []).map(block => (block.type === 'text' ? block.text : '')).filter(text => text !== '').join('\n').trim()
+
 /**
  * Transcript-facing text of a user message: the first text block only.
  * `@`-mention attachments (issue #15) travel as later, model-facing blocks,
@@ -377,14 +383,25 @@ export function createDshTranslator(deps: DshTranslatorDeps) {
     if (team !== undefined) {
       return [{ type: 'user.message', ...base, blocks: team.blocks, source: 'team-message', sender: team.sender, text: team.text }]
     }
-    // Injected context (plugin/skill source) is model-facing only; it has no
-    // transcript-facing text.
-    // Local: the handoff controller's injected verdict is shown in the chat, so the
-    // text has to survive translation.
-    if (data.source.kind !== 'user') return [{
-      type: 'user.message', ...base, source: 'injected', text: textOf(data.content),
-      ...(sourceKind === 'hooks-claude-code' ? { label: 'dsh-hook' } : {}),
+    // A hook injection keeps the `injected` shape: the controller's marker patch
+    // parses its heading in the projector, and nothing else may take that branch.
+    if (data.source.kind !== 'user' && sourceKind === 'hooks-claude-code') return [{
+      type: 'user.message', ...base, source: 'injected', text: textOf(data.content), label: 'dsh-hook',
     }]
+    // Every other producer is a session event the human has to see. The web client
+    // gives each one a row header from the same durable source (context-producer
+    // contract); the terminal dropped them all, so a delegation's STOP left no line
+    // (2026-11-29).
+    if (data.source.kind !== 'user') {
+      const source = data.source as { kind: string; form?: string; summary?: string; senderSessionId?: string }
+      return [{
+        type: 'user.message', ...base, source: 'notification', text: noticeTextOf(data.content),
+        noticeKind: source.kind,
+        ...(source.form === undefined ? {} : { noticeForm: source.form }),
+        ...(source.summary === undefined ? {} : { noticeSummary: source.summary }),
+        ...(source.senderSessionId === undefined ? {} : { noticeSender: source.senderSessionId }),
+      }]
+    }
     // compat(dsh 0.2.0, log): a 0.2.0 teammate's first prompt drops its identity block.
     const content = promptSeen ? data.content : withoutTeammateReminder(data).content
     promptSeen = true
