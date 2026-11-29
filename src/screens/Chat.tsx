@@ -1,6 +1,5 @@
 import React from 'react'
 import { t, getLang, setLang, isLang, writeLangPref, readLangPref, subscribeLang, LANGS, type Lang } from '../i18n.js'
-import { describeOperation } from '../jobOperation.js'
 import { checkForTuiUpdate, installedTuiVersion } from '../update.js'
 import { installedKernelVersion } from '../dsh-adapter/contract.js'
 import { readThemePref } from '../themePrefs.js'
@@ -25,6 +24,7 @@ import { formatClock } from '../trajectory/format.js'
 import { homeDir } from '../utils/paths.js'
 import { displayWorkingDirectory } from '../sessions/format.js'
 import { sessionWorkingDirectory } from '../channel/working-directory.js'
+import { parkForegroundWait } from '../channel/foreground-park.js'
 import { execFileNoThrow } from '../utils/execFileNoThrow.js'
 import type { LlmModelInfo, LlmProviderInfo } from '../adapter/ports/channel-view.js'
 import { cleanBlockLines, cleanCommandReport, cleanRenderText, cleanScalarText } from '../dsh-adapter/sanitize.js'
@@ -5084,22 +5084,7 @@ export function Chat({
     // toggle below it stays withheld, because a pending decision owns the
     // keyboard.
     if (actionMatches('toolPark', input, key)) {
-      const parkWait = channel.jobControl?.parkWait
-      const released = parkWait === undefined ? null : parkWait.call(channel.jobControl)
-      if (released !== null) {
-        {
-          const parked = (channel.backgroundJobs ?? []).find(job => job.id === released.jobId)
-          channel.notify(t('job-wait-park-started', {
-            title: parked === undefined ? t('job-op-unnamed') : describeOperation(parked),
-          }), { color: 'success', timeoutMs: 5000 })
-        }
-        event.stopImmediatePropagation()
-        return
-      }
-      const parkAny = channel.jobControl?.parkAny
-      const parked = parkAny === undefined ? null : parkAny.call(channel.jobControl)
-      if (parked !== null) {
-        channel.notify(t('tool-park-started', { command: parked.command }), { color: 'success', timeoutMs: 5000 })
+      if (parkForegroundWait(channel)) {
         event.stopImmediatePropagation()
         return
       }
