@@ -178,6 +178,7 @@
     "verify:minimal-preset-tools": "node scripts/verify-minimal-preset-tools.mjs",
     "verify:agent-capabilities": "node --import tsx/esm scripts/verify-agent-capabilities.ts",
     "verify:minimal-ui-naming": "node --import tsx/esm scripts/verify-minimal-ui-naming.ts",
+  "verify:job-naming": "node --import tsx/esm scripts/verify-job-naming.ts",
     "verify:liangshen-bootstrap": "node scripts/verify-liangshen-bootstrap.mjs",
     "verify:liangshen-instruction-hint": "node scripts/verify-liangshen-instruction-hint.mjs",
     "verify:liangshen-bash": "node scripts/verify-liangshen-bash.mjs",

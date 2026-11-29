@@ -76,6 +76,7 @@ const GATES = [
   'verify:minimal-preset-tools',
   'verify:agent-capabilities',
   'verify:minimal-ui-naming',
+  'verify:job-naming',
   'verify:liangshen-bootstrap',
   'verify:inject-channel',
   'verify:wheel-selection',
