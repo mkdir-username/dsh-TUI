@@ -3245,7 +3245,7 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
           if (backendStart === undefined) {
             const sessionId = handoffSessionId()
             if (sessionId === '') clearResumeTarget()
-            else writeResumeTarget(sessionId)
+            else writeResumeTarget(sessionId, channel.sessionTitle)
           } else if (backendStart.persisted(channel.agentId, channel.rows)) backendStart.sessionPrefs.setLastSession(channel.agentId)
         } catch {
           // Resume persistence is best effort and must never block an update.
@@ -3307,7 +3307,7 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
           if (backendStart === undefined) {
             const sessionId = handoffSessionId()
             if (sessionId === '') clearResumeTarget()
-            else writeResumeTarget(sessionId)
+            else writeResumeTarget(sessionId, channel.sessionTitle)
           } else if (backendStart.persisted(channel.agentId, channel.rows)) backendStart.sessionPrefs.setLastSession(channel.agentId)
           logRestartEvent('funnel: resume target updated')
         } catch (error) {
@@ -3372,7 +3372,7 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
           startupAgent: agent,
         })
         try {
-          if (resumable) writeResumeTarget(channel.agentId)
+          if (resumable) writeResumeTarget(channel.agentId, channel.sessionTitle)
           else clearResumeTarget()
         } catch {
           // Resume persistence is best effort and must never block shutdown.

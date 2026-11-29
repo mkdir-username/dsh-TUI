@@ -14,6 +14,7 @@ import { DATA_DIR } from './utils/paths.js'
 
 const DIR = DATA_DIR
 const RESUME_FILE = join(DIR, 'resume.txt')
+const RESUME_HINT_FILE = join(DIR, 'resume-hint.json')
 const LAST_USED_FILE = join(DIR, 'last-used.json')
 let lastUsedStamp: string | undefined
 let lastUsedCache: Readonly<Record<string, number>> | undefined
@@ -42,16 +43,37 @@ function ensureDir(): void {
 /**
  * Store the session to resume and report the launcher invocation.
  * @param sessionId - Session id for `dsh-tui --resume` on the next launch.
+ * @param title - The name the exit hint printed; see {@link writeResumeHint}.
  */
-export function writeResumeTarget(sessionId: string): void {
+export function writeResumeTarget(sessionId: string, title?: string): void {
   ensureDir()
   writeFileSync(RESUME_FILE, sessionId)
+  if (title === undefined) return
+  writeResumeHint(sessionId, title)
+}
+
+/**
+ * Name → id for the hint just printed. `/resume` derives names from the logs
+ * into `session-index.json`, a cache that only refreshes on a listing; a
+ * session renamed moments before exit is still unknown there, so the printed
+ * `ds -r '<name>'` would fail despite naming the session the user just left.
+ * The exit funnel therefore records the exact pair it printed, and the
+ * resolver consults it before the cache.
+ */
+function writeResumeHint(sessionId: string, title: string): void {
+  if (title.trim() === '') return
+  try {
+    writeFileSync(RESUME_HINT_FILE, JSON.stringify({ sessionId, title }))
+  } catch {
+    // Best effort — without it the resolver falls back to the index cache.
+  }
 }
 
 /** Forget the resume marker (`/new` starts a fresh conversation). */
 export function clearResumeTarget(): void {
   try {
     writeFileSync(RESUME_FILE, '')
+    writeFileSync(RESUME_HINT_FILE, '')
   } catch {
     // Best effort — the marker is a launcher nicety.
   }
