@@ -192,6 +192,9 @@ try {
       'КОНТРОЛЬ СДАЧИ ХОДА №3 (hook stop-handoff-control, вердикт MISSED_ACTION, уверенность 0.9):',
       'ПОДСКАЗКА КОНТРОЛЁРА СДАЧИ ХОДА №4 (вердикт SHELVED, уверенность 0.7 — приглашение пересмотреть, не приказ):',
       'ОБЯЗАТЕЛЬСТВО ПРОШЛОГО ХОДА НЕ ЗАКРЫТО №5 (hook stop-handoff-control, попытка 1):',
+      // The English wording of the same hook: same rows, same click.
+      'HANDOFF CONTROL #6 (hook stop-handoff-control, verdict SHELVED, confidence 0.7):',
+      'OPEN OBLIGATION FROM PREVIOUS TURN NOT CLOSED #7 (hook stop-handoff-control, attempt 2):',
       'ПОДСКАЗКА КОНТРОЛЁРА СДАЧИ ХОДА №14 (вердикт \x1b[1mSHELVED\x1b[0m, уверенность 0.7 — приглашение пересмотреть, не приказ):',
       'ОБЯЗАТЕЛЬСТВО ПРОШЛОГО ХОДА НЕ ЗАКРЫТО №15 (hook stop-handoff-control, попытка 10):',
       'Другая подсказка хука №6 (вердикт SHELVED, уверенность 0.7):',
@@ -233,10 +236,12 @@ try {
       '⚖ Контролёр №3: MISSED_ACTION 0.9 · клик — оценить',
       '⚖ Контролёр №4: SHELVED 0.7 · клик — оценить',
       '⚖ Контролёр №5: OBLIGATION · клик — оценить',
+      '⚖ Контролёр №6: SHELVED 0.7 · клик — оценить',
+      '⚖ Контролёр №7: OBLIGATION · клик — оценить',
       '⚖ Контролёр №14: SHELVED 0.7 · клик — оценить',
       '⚖ Контролёр №15: OBLIGATION · клик — оценить',
     ]
-    const numbers = [3, 4, 5, 14, 15]
+    const numbers = [3, 4, 5, 6, 7, 14, 15]
     assert.deepEqual(p.state.rows.map(({ kind, text, action, seq, ...row }) => ({
       kind, text, action, seq, controllerTitle: (row as { controllerTitle?: string }).controllerTitle,
     })), [

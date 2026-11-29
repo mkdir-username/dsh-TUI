@@ -881,27 +881,45 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
       deps.rowIds.value += 1
       return
     }
+    // The handoff controller's verdict is shown in the chat (the transcript does
+    // not draw hook-injected context). A heading at the start of the message owns
+    // it, body and all; one that appears later belongs to somebody else's quoted
+    // body, which keeps the click but never the reason. The marker order is the
+    // precedence: block, hint, obligation, and only then a quoted block heading.
     if (event.source === 'injected' && event.text) {
-      const [block] = event.blocks
-      const delivered = event.label === 'dsh-hook' && event.blocks.length === 1 && block?.type === 'text' && block.text !== undefined
-        ? stripAnsi(block.text).replace(/\r\n/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
+      const [hookBlock] = event.blocks
+      const delivered = event.label === 'dsh-hook' && event.blocks.length === 1 && hookBlock?.type === 'text' && hookBlock.text !== undefined
+        ? stripAnsi(hookBlock.text).replace(/\r\n/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
         : undefined
-      const plain = delivered?.trim() ?? event.text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\x1b\[[\d;]*m/g, '')
-      const hard = /КОНТРОЛЬ СДАЧИ ХОДА №(\d+) \(hook stop-handoff-control[^,]*, вердикт (\w+), уверенность ([\d.]+)/.exec(plain)
-      const heading = hard?.index === 0 ? hard
-        : /^ПОДСКАЗКА КОНТРОЛЁРА СДАЧИ ХОДА №(\d+) \(вердикт (\w+), уверенность ([\d.]+)/.exec(plain)
-      const obligation = /^ОБЯЗАТЕЛЬСТВО ПРОШЛОГО ХОДА НЕ ЗАКРЫТО №(\d+) \(hook stop-handoff-control(?:-dsh)?, попытка \d+\):/.exec(plain)?.[1]
-      const mark = heading ?? (obligation === undefined ? hard : null)
-      const number = mark?.[1] ?? obligation
-      if (number !== undefined) {
-        const verdict = mark === null ? 'OBLIGATION' : `${mark[2]} ${mark[3]}`
+      const plain = (delivered ?? event.text.replace(/\x1b\][^\x1b]*\x1b\\/g, '').replace(/\x1b\[[\d;]*m/g, '')).trim()
+      const blockRu = 'КОНТРОЛЬ СДАЧИ ХОДА №(\\d+) \\(hook stop-handoff-control(?:-dsh)?, вердикт (\\w+), уверенность ([\\d.]+)'
+      const blockEn = 'HANDOFF CONTROL #(\\d+) \\(hook stop-handoff-control(?:-dsh)?, verdict (\\w+), confidence ([\\d.]+)'
+      const marks: readonly { kind: 'block' | 'hint' | 'obligation'; source: string; anchored: boolean }[] = [
+        { kind: 'block', source: `^${blockRu}`, anchored: true },
+        { kind: 'block', source: `^${blockEn}`, anchored: true },
+        { kind: 'hint', source: '^ПОДСКАЗКА КОНТРОЛЁРА СДАЧИ ХОДА №(\\d+) \\(вердикт (\\w+), уверенность ([\\d.]+)', anchored: true },
+        { kind: 'hint', source: '^HANDOFF CONTROL HINT #(\\d+) \\(verdict (\\w+), confidence ([\\d.]+)', anchored: true },
+        { kind: 'obligation', source: '^(?:ОБЯЗАТЕЛЬСТВО ПРОШЛОГО ХОДА НЕ ЗАКРЫТО №|OPEN OBLIGATION FROM PREVIOUS TURN NOT CLOSED #)(\\d+) \\((?:hook stop-handoff-control(?:-dsh)?, попытка|hook stop-handoff-control(?:-dsh)?, attempt) \\d+\\)', anchored: true },
+        { kind: 'block', source: blockRu, anchored: false },
+        { kind: 'block', source: blockEn, anchored: false },
+      ]
+      let hit: { kind: 'block' | 'hint' | 'obligation'; match: RegExpExecArray; anchored: boolean } | undefined
+      for (const mark of marks) {
+        const match = new RegExp(mark.source).exec(plain)
+        if (match === null) continue
+        hit = { kind: mark.kind, match, anchored: mark.anchored }
+        break
+      }
+      if (hit !== undefined) {
+        const number = hit.match[1]!
+        const verdict = hit.kind === 'obligation' ? 'OBLIGATION' : `${hit.match[2]!} ${hit.match[3]!}`
         const title = `⚖ Контролёр №${number}: ${verdict} · клик — оценить`
-        const controllerText = heading !== null || obligation !== undefined ? delivered : undefined
+        const body = hit.anchored ? delivered : undefined
         appendRow({
           id: deps.rowIds.value,
           kind: 'notice',
-          text: controllerText ?? title,
-          ...(controllerText === undefined ? {} : { controllerTitle: title }),
+          text: body ?? title,
+          ...(body === undefined ? {} : { controllerTitle: title }),
           action: { command: 'handoff-rate', input: `${number} @${event.seq}` },
           seq: event.seq,
         })
