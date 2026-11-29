@@ -357,8 +357,11 @@ While the model is working, three paths have different placement:
     `turn/start` timing out — stays `discarded` and is not held, so nothing
     runs twice. Held messages are never re-sent by themselves and stay for the
     next session; on DSH, a message submitted after the session ended is held
-    the same way. While the session is ended `⏎` sends nothing: `/new` starts
-    a new session and `⏎` sends them there, or `/restart` resumes this one.
+    the same way. An ended session does not stay ended: the screen reopens it
+    on its own — adopting the agent still running in this process, or
+    resuming the session's log — and says so, so the held message becomes
+    sendable again with `⏎`. Only when that reopen fails is `/new` (a new
+    session, `⏎` sends them there) or `/restart` (resumes this one) needed.
     Images attached to a held message stay with it into the next session and
     across a `/restart`. A held
     message taken back with `↑` while the session is ended is an ordinary draft

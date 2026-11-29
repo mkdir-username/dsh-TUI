@@ -168,6 +168,7 @@ import { createLocalWorkspaceRuntime, getHostWorkspaceRuntime } from './workspac
 import { trackHostSettingsSection, type TuiSettingsField, type TuiSettingsFieldWrite, type TuiSettingsSection } from './settings-sections.js'
 import { compositionRoot, outsideActivation, withHostRootCapability } from './host-access.js'
 import { createRowAttachment } from './row-attachment.js'
+import { watchEndedSession } from './session-heal.js'
 import { armAdmissionLoader } from './admission-loader.js'
 import { assembleBackendsFromProfile } from './backend-assembly.js'
 import { disposeRootSettled } from './root-dispose.js'
@@ -2092,6 +2093,27 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
     launchPromptSent = true
   }
   ctx.effect(() => () => { uiMount.dispose() })
+  // A DSH session that ends under the screen (its listeners' context unloaded,
+  // or its agent closed) reopens itself. The conversation outlives the row it
+  // was opened on (#1651), and until this watcher the only way back was a
+  // manual /restart — or the row applying again, which owns its own reopen —
+  // so every input was refused and held until the user gave up and restarted.
+  // The channel's own `resumeTo` is exactly what /restart does: adopt the agent
+  // still running in this process, or resume the session's log from disk.
+  // Observational modes observe: they never drive a session.
+  if (!shadow && rawChannel.sessionRef.backendId === 'dsh') {
+    ctx.effect(() => watchEndedSession({
+      status: () => channel.status,
+      sessionId: () => channel.sessionRef.sessionId,
+      ready: () => channel.ready,
+      subscribe: listener => channel.subscribe(listener),
+      leaving: () => exited,
+      // The reopen is the entry's action, never the leaving row's activation.
+      reopen: sessionId => outsideActivation(() => channel.resumeTo(sessionId)),
+      notify: text => { notifyChannel(text) },
+      log: message => logForDebugging(message),
+    }), 'dsh-tui ended-session watcher')
+  }
   // Root page-margin store: the PageMargin inset box sits ABOVE Chat, so
   // the channel version bump (which re-renders everything below Chat)
   // cannot drive it. Seed the store from config before the tree mounts;

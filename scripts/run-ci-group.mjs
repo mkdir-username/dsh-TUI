@@ -980,6 +980,11 @@ const GROUPS = {
 // 同一卸载之后 dsh-tui 行重新 apply（#1651）：新行接管 DSH 侧（重挂行接缝、读新配置、
 // 只重开已结束的会话）；上一行仍挂载时新行保持空闲。
     ["verify-entry-row-reattach", ['node', '--import', 'tsx/esm', 'scripts/verify-entry-row-reattach.ts']],
+// A session that ended under the screen reopens itself: the channel's watcher
+// adopts the agent still running here, or resumes the log from disk, once per
+// ending — the input it refused and held becomes sendable again, without the
+// manual /restart that used to be the only way back.
+    ["verify-session-heal", ['node', '--import', 'tsx/esm', 'scripts/verify-session-heal.ts']],
 
 // ChannelUi 读投影边界：会话事件日志（traceEvents）必须零拷贝直通——它每次
 // append 都换新的快照数组，走 detached 投影会 O(events) 重建整条数组，而

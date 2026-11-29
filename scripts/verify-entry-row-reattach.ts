@@ -186,10 +186,15 @@ try {
       && /closed: \(\) => compositionFailed \|\| exited,/.test(deps) && /ready: \(\) => channel\.ready,/.test(deps)
       && /mountSeams: async \(dshCtx\) => \{\s*await installPresets\(dshCtx\)\s*const seams = mountDshQuestionSeams\(dshCtx\)[\s\S]*?mountDshApprovals\(dshCtx\)/.test(deps)
       && /readConfig: \(rowRuntimeConfig\) => \{ rowFacts\.config = configValues/.test(deps))
+  // Two reopen sites exist: this row-return hook and the channel's own watcher
+  // for a session that ended under a mounted row (session-heal.ts). Both must
+  // run the adoption as the entry, never inside a plugin activation.
+  const reopenSites = plugin.split('channel.resumeTo(').length - 1
+  const guardedSites = plugin.split('outsideActivation(() => channel.resumeTo(').length - 1
   check('P2 the reopen resumes the ended session as the entry (outside the row\'s activation)',
     /ended: \(\) => channel\.status === 'disposed',/.test(deps)
       && /reopen: async \(\) => \{\s*const result = await outsideActivation\(\(\) => channel\.resumeTo\(channel\.sessionId\)\)/.test(deps)
-      && plugin.split('outsideActivation(').length - 1 === 1)
+      && reopenSites > 0 && guardedSites === reopenSites, { reopenSites, guardedSites })
 }
 
 console.log(`\n${passed} checks passed`)
