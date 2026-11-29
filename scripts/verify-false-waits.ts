@@ -19,6 +19,7 @@ const DSH_PACKAGES = resolve(HOME, '.bun/install/global/node_modules/@deepseek-a
 /** Surfaces whose call waits under the hood. The catalog is keyed by these ids. */
 const SURFACES = [
   'job_output-wait',
+  'wait_agent-wait',
   'bash-foreground',
   'delegate-wait',
   'heavy-slot',
@@ -39,6 +40,12 @@ interface Anchor {
 // installed package, while its detach lives in this repository's seam.
 const ANCHORS: Record<Surface, readonly Anchor[]> = {
   'job_output-wait': [{ file: resolve(DSH_PACKAGES, 'dsh-tool-jobs/lib/index.js'), pattern: 'releasedBy = "user steered"' }],
+  // The core wait is upstream; the ticket half is our seam. Both have to stay
+  // readable here, or an upgrade moves the wait and the catalog keeps lying.
+  'wait_agent-wait': [
+    { file: resolve(DSH_PACKAGES, 'dsh-tool-subagent-control/lib/index.js'), pattern: 'function waitForInput' },
+    { file: resolve(ROOT, 'src/dsh-adapter/tool-park.ts'), pattern: 'dsh.job-wait-park' },
+  ],
   'bash-foreground': [{ file: resolve(DSH_PACKAGES, 'dsh-tool-bash/lib/index.js'), pattern: 'waitOnJob' }],
   // The delegation plugin lives outside this repository (a personal dotfiles
   // plugin), so the anchor is the TUI half of the seam: the symbol the plugin

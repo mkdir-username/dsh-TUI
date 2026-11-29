@@ -7,6 +7,7 @@ a human and the agent may do about it.
 | surface | where it shows | what actually happens | how long | class | detach |
 |---|---|---|---|---|---|
 | `job_output-wait` | read card "Read output from background job …" | `jobs.wait`: settlement, timeout, or a user steer | up to 10 min (`timeout_ms` clips 900000→600000) | JOB | ⌘B / Ctrl+B on the waiting card, or a steer |
+| `wait_agent-wait` | generic card `Wait_agent({...})` | the core wait for the agent's next input: an agent message, a completion notice or user steering | up to 1 h (`timeout_ms` 10 s…1 h) | WAIT | ⌘B / Ctrl+B on the waiting card (core patch `patch-dsh-agent-wait-park.mjs`, the shared `dsh.job-wait-park` ticket), or any new input |
 | `bash-foreground` | terminal card `❯ command` | the foreground call waits on its process (`waitOnJob`) | as long as the command runs | PROC | ⌘B / Ctrl+B (core patch `patch-dsh-tool-park.mjs`), or a steer |
 | `delegate-wait` | delegation card (`delegate`, `delegate_fork`) | the call awaits the child's result inside the delegation plugin; the child holds a delegation slot meanwhile | up to 15 min (`delegateTimeoutMs`) | TREE | automatic (settings `dsh-tui.autoBackground`, on by default); ⌘B / Ctrl+B as the manual fallback (plugin seam `dsh.delegate-park`), also while the call is still queued for a slot |
 | `heavy-slot` | terminal card | the slot queue waits for the machine to calm down, then the run | up to 9 min of queue | PROC+QUEUE | ⌘B / Ctrl+B after it started, or a steer; the right path is `run_in_background` |
@@ -39,6 +40,9 @@ The other classes have their own exits and are deliberately not auto-parked:
 - JOB (`job_output` wait): the model asked to wait and chose the timeout; the key or a steered
   message is the human ending that wait deliberately, which is the human's call rather than a
   policy behind the model's back.
+- WAIT (`wait_agent`): the model asked for its next input and chose the window; any message, a
+  completion notice or steering ends it, and the key ends it deliberately through the same
+  `dsh.job-wait-park` ticket, returning `timedOut: true` while the turn continues.
 - NET (`mcp-long-call`): bounded by the configured deadline; the core tool's result schema has no
   room for a synthetic ack, so there is no seam to ask.
 - HUMAN (approvals, `ask_user_question`): the human is the blocker, not the TUI.

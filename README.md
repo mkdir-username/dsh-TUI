@@ -28,10 +28,10 @@ the issue tracker remain upstream's. What this fork adds is listed under
 
 ## This fork
 
-- **Park key.** `Ctrl+B` / `⌘B` moves a waiting foreground call — a running
-  command, `job_output(wait: true)`, a delegation, a foreground workflow — to the
-  background, and the turn moves on. With nothing waiting the key does nothing:
-  the side panel has its own combo.
+- **Park key.** `Ctrl+B` / `⌘B` releases a waiting foreground call — a running
+  command (it becomes a background job), `job_output(wait: true)`, a
+  `wait_agent` wait, a delegation, a foreground workflow — and the turn moves
+  on. With nothing waiting the key does nothing: the side panel has its own combo.
 - **Side panel key.** `⌘/` (`Ctrl+/` off macOS) runs the smart three-state
   toggle — closed → open and focus the panel → focus back to the chat → closed;
   `/panel` and a tab click open it without any key.
