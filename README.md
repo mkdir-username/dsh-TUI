@@ -814,7 +814,8 @@ backend occupancy while its colors estimate content composition; compaction clea
 obsolete estimates, and missing composition shows a single used block. Live work
 keeps its own two chips, outside the preference switches: `● N` for running
 background jobs and `◆ N` for live subagents at any depth; past a minute each
-carries the oldest entry's age, and hovering one lists its whole live roster.
+carries the oldest entry's age, and hovering one opens its own live roster (the
+agents chip names every live child).
 
 **Notifications.** One switch covers four moments: task completion, an approval
 waiting for your decision, a question waiting for your answer, and a plan review
