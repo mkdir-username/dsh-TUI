@@ -67,8 +67,11 @@ const ids = new Set<string>()
 for (const tip of TIPS) {
   if (ids.has(tip.id)) throw new Error(`tips: duplicate id ${tip.id}`)
   ids.add(tip.id)
-  if (!tip.zh || !tip.en) throw new Error(`tips: empty copy for ${tip.id}`)
-  if ([...tip.zh].length > 60) throw new Error(`tips: zh too long (${tip.id}): ${tip.zh}`)
+  // `en` is the source of truth; a translation is optional data (AGENTS.md).
+  // A tip without `zh` renders its English line under `zh` as well
+  // (TipsPanel falls back), so the missing translation is not a defect.
+  if (!tip.en) throw new Error(`tips: empty copy for ${tip.id}`)
+  if (tip.zh !== undefined && [...tip.zh].length > 60) throw new Error(`tips: zh too long (${tip.id}): ${tip.zh}`)
   if (tip.en.length > 100) throw new Error(`tips: en too long (${tip.id}): ${tip.en}`)
   if (!groups.includes(tip.group)) throw new Error(`tips: unknown group ${tip.group} on ${tip.id}`)
 }
