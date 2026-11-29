@@ -143,6 +143,7 @@ const GATES = [
   'verify:session-mounts',
   'verify:handoff-stdin',
   'verify:controller-marker-click',
+  'verify:notice-row-render',
   'verify:status-fields',
   'verify:plugin-field-order',
   'verify:plugin-field-picker',
