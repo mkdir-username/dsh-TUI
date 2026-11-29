@@ -113,5 +113,24 @@ const renderInput = async (channel, streams) => render(
   instance.unmount()
 }
 
+// ── 3. Enter while working steers, and asks for the foreground park ────────
+{
+  const streams = makeStreams()
+  const channel = makeChannel()
+  channel.working = true
+  const steered = []
+  channel.steer = (text, images, options) => { steered.push({ text, options }) }
+  const instance = await renderInput(channel, streams)
+  await sleep(600) // fixed window: the first frame must settle before the keys
+  streams.stdin.write('steer me')
+  await sleep(150) // fixed window: the draft must land in the editor first
+  streams.stdin.write('\r')
+  await sleep(300) // fixed window: one Enter may only steer once
+  check('Enter while working steers the running turn', steered.length === 1 && steered[0]?.text === 'steer me', JSON.stringify(steered.map(item => item.text)))
+  check('the steer asks the channel to park the foreground wait', steered[0]?.options?.parkForeground === true, JSON.stringify(steered[0]?.options))
+  check('Enter while working does not submit a follow-up', channel.submitted.length === 0, JSON.stringify(channel.submitted))
+  instance.unmount()
+}
+
 console.log(failed === 0 ? 'ctrl-enter-steer battery OK' : `ctrl-enter-steer battery FAILED (${failed})`)
 process.exit(failed === 0 ? 0 : 1)

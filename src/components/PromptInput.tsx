@@ -1993,7 +1993,12 @@ export function PromptInput({
     const images = imageRefsFor(trimmed)
     rememberHistory(trimmed, images)
     try {
-      channel.steer(trimmed, images)
+      // A steer is heard at the next step boundary: when a foreground call
+      // holds the turn, that boundary can be a whole command away. The
+      // channel releases the call once the message is in the inbox (the
+      // background key's own seam), so the send is never queued behind a
+      // command's runtime.
+      channel.steer(trimmed, images, { parkForeground: true })
     } catch (error) {
       reportSendFailure(error)
       return
