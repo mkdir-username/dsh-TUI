@@ -65,7 +65,7 @@ export function describeOperation(operation: OperationIdentity): string {
   // The id guard runs before the shell path too: a label that IS the registry
   // id (a resumed/legacy record) must never become `Run bash-8614…`.
   if (label !== '' && !REGISTRY_ID.test(label)) {
-    return SHELL_KINDS.has(kind) ? describeShellCommand(label) : truncate(label)
+    return SHELL_KINDS.has(kind) ? describeShellCommand(operation.label) : truncate(label)
   }
   switch (kind) {
     case 'bash':
@@ -92,8 +92,11 @@ export function describeShellCommand(command: string): string {
   const text = singleLine(command)
   if (text === '') return 'Run a shell command'
   // A heredoc body is script text, not shell syntax: describe the launcher only,
-  // so a `;` or `|` inside the document cannot become a fake step.
-  const segments = command.includes('<<') ? [text] : splitSegments(text)
+  // so a `;` or `|` inside the document cannot become a fake step. Otherwise one
+  // script line is one step — a `cd` line must not swallow the line after it.
+  const segments = command.includes('<<')
+    ? [text]
+    : splitSegments(command).map(segment => singleLine(segment)).filter(segment => segment !== '')
   const steps = segments
     .map(wordsOf)
     .map(stripWrappers)
@@ -318,7 +321,7 @@ function describeStep(words: readonly string[], depth: number): string {
     case 'sed': {
       if (args.some(arg => arg.startsWith('-i'))) return `Edit ${target(last, 'the file')}`
       const lines = first === undefined ? undefined : /^(\d+),(\d+)p$/.exec(first)
-      if (lines !== null) return `Read lines ${lines[1]}-${lines[2]} of ${target(operands[1], 'the file')}`
+      if (lines !== null && lines !== undefined) return `Read lines ${lines[1]}-${lines[2]} of ${target(operands[1], 'the file')}`
       return `Filter ${target(last, 'the file')}`
     }
     case 'awk':
@@ -386,8 +389,17 @@ function describeStep(words: readonly string[], depth: number): string {
     case 'sh':
     case 'bash':
     case 'zsh':
-    case 'dash': {
-      if (args.includes('-c')) return 'Run shell command'
+    case 'dash':
+    case 'pwsh':
+    case 'powershell': {
+      const powershell = program === 'pwsh' || program === 'powershell'
+      if (args.some(arg => arg === '-c' || arg === '/c' || arg === '-Command' || arg === '-command')) {
+        return powershell ? 'Run PowerShell script' : 'Run shell command'
+      }
+      if (powershell) {
+        const script = skipFlagValues(args).find(arg => !arg.startsWith('-'))
+        return script === undefined ? 'Run a PowerShell command' : `Run ${target(script, 'a PowerShell script')}`
+      }
       const script = skipFlagValues(args).find(arg => !arg.startsWith('-'))
       return script === undefined ? 'Run shell command' : `Run ${target(script, 'a shell script')}`
     }

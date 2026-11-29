@@ -148,7 +148,7 @@ interface FakeJob {
 function makeJob(id: string, status: JobStatus, extra: Partial<FakeJob> = {}): FakeJob {
   const live = status === 'running' || status === 'stopping'
   const base: FakeJob = {
-    id, kind: 'pwsh', label: 'run ' + id, status,
+    id, kind: 'pwsh', label: `sleep ${id.slice(-1)}0`, status,
     startedAt: NOW - 4000, outputLines: [],
     ...(live ? {} : { finishedAt: NOW - 1000, detail: 'exit code: 0' }),
   }
@@ -182,6 +182,8 @@ const renderList = (rows: Array<Record<string, unknown>>, opts = {}): React.Reac
   React.createElement(MessageList, listProps(rows, opts))
 
 const idxOf = (lines: string[], needle: string): number => lines.findIndex(line => line.includes(needle))
+/** A job card header (capsule) line: state glyph in the first cell, no section edge. */
+const isCapsule = (line: string): boolean => /^[✓✗●]\s/.test(line)
 
 // ---------------------------------------------------------------------------
 // G1 — 两张连续落定：成组但不折叠（auto 阈值 3）
@@ -192,9 +194,9 @@ console.log('--- G1: two settled jobs group without folding ---')
   await withTerminal(() => renderList(rows), async frame => {
     check('G1 组头汇总出现（×2）', await settled(() => frame.screen().includes('background jobs ×2')), frame.lines().slice(0, 6).join('|'))
     const lines = frame.lines()
-    const i1 = idxOf(lines, 'job: pwsh-1')
-    const i2 = idxOf(lines, 'job: pwsh-2')
-    check('G1 两张卡都在屏上', i1 >= 0 && i2 >= 0, 'i1=' + i1 + ' i2=' + i2)
+    const i1 = idxOf(lines, 'Wait 10s')
+    const i2 = idxOf(lines, 'Wait 20s')
+    check('G1 两张卡都在屏上（按操作名）', i1 >= 0 && i2 >= 0, 'i1=' + i1 + ' i2=' + i2)
     check('G1 相邻卡片之间只有命令行、没有空行', i2 === i1 + 2, 'i1=' + i1 + ' i2=' + i2)
     const firstCommand = lines[i1 + 1] ?? ''
     const lastCommand = lines[i2 + 1] ?? ''
@@ -221,17 +223,17 @@ console.log('--- G2: three settled jobs fold into the summary ---')
     check('G2 折叠行报全部完成', frame.screen().includes('all completed'))
     check('G2 折叠行给出展开提示', frame.screen().includes('click to expand'))
     check('G2 折叠标是 ▸', frame.lines().some(line => line.includes('▸') && line.includes('folded')))
-    check('G2 成员卡全部收起',
-      !frame.screen().includes('job: pwsh-1') && !frame.screen().includes('job: pwsh-2') && !frame.screen().includes('job: pwsh-3'))
+    check('G2 成员卡全部收起（无操作名行）',
+      !frame.screen().includes('Wait 10s') && !frame.screen().includes('Wait 20s') && !frame.screen().includes('Wait 30s'))
     // 点击产出的同一状态：expandedRows 含组头行 id（row id 2）。
     frame.rerender(renderList(rows, { expandedRows: [2] }))
-    check('G2 展开后三张卡回归', await settled(() => frame.screen().includes('job: pwsh-3')))
+    check('G2 展开后三张卡回归', await settled(() => frame.screen().includes('Wait 30s')))
     check('G2 展开后回到汇总头（×3）', frame.screen().includes('background jobs ×3'))
     // Ctrl+O：全局展开同样打开折叠组。
     frame.rerender(renderList(rows))
     check('G2 重新折叠', await settled(() => frame.screen().includes('background jobs folded')))
     frame.rerender(renderList(rows, { expanded: true }))
-    check('G2 Ctrl+O 展开折叠组', await settled(() => frame.screen().includes('job: pwsh-1')))
+    check('G2 Ctrl+O 展开折叠组', await settled(() => frame.screen().includes('Wait 10s')))
   })
 }
 
@@ -271,7 +273,7 @@ console.log('--- G3: a click on the fold line expands the run ---')
         frame.stdin.write(seq('M')) // press
         await sleep(30) // 固定窗:pacing 鼠标 press→release 步间
         frame.stdin.write(seq('m')) // release
-        check('G3 点击折叠行展开整组', await settled(() => frame.screen().includes('job: pwsh-1')),
+        check('G3 点击折叠行展开整组（操作名回归）', await settled(() => frame.screen().includes('Wait 10s')),
           'toggled=' + JSON.stringify([...toggled]) + ' | ' + frame.lines().slice(0, 6).join('|'))
         check('G3 点击落在组头行 id 上（不是别的行）', toggled.has(2), JSON.stringify([...toggled]))
       }
@@ -293,7 +295,7 @@ console.log('--- G4: a live member keeps the run open ---')
   await withTerminal(() => renderList(rows), async frame => {
     check('G4 组头汇总出现（×3）', await settled(() => frame.screen().includes('background jobs ×3')), frame.lines().slice(0, 6).join('|'))
     check('G4 组头报运行中', frame.screen().includes('1 running'))
-    check('G4 三张卡都可见', ['pwsh-1', 'pwsh-2', 'pwsh-3'].every(id => frame.screen().includes('job: ' + id)))
+    check('G4 三张卡都可见', ['pwsh-1', 'pwsh-2', 'pwsh-3'].every(id => frame.screen().includes('Wait ' + id.slice(-1) + '0s')))
     check('G4 有存活成员时不折叠', !frame.screen().includes('background jobs folded'))
   })
 }
@@ -309,9 +311,9 @@ console.log('--- G5: non-adjacent jobs stay ungrouped ---')
     jobRow(3, makeJob('pwsh-2', 'completed')),
   ]
   await withTerminal(() => renderList(rows), async frame => {
-    check('G5 两张卡都在屏上', await settled(() => frame.screen().includes('job: pwsh-1') && frame.screen().includes('job: pwsh-2')), frame.lines().slice(0, 8).join('|'))
+    check('G5 两张卡都在屏上', await settled(() => frame.screen().includes('Wait 10s') && frame.screen().includes('Wait 20s')), frame.lines().slice(0, 8).join('|'))
     check('G5 不出现组头', !frame.screen().includes('background jobs ×'))
-    check('G5 单卡胶囊无组rail，命令节色边独立', frame.lines().filter(line => line.includes('job: pwsh-')).every(line => !line.startsWith('│ ')) && !/[╭╰└]/.test(frame.screen()) && frame.lines().filter(line => line.startsWith('│ ')).length === 2)
+    check('G5 单卡胶囊无组rail，命令节色边独立', frame.lines().filter(line => line.includes('Wait ')).every(line => !line.startsWith('│ ')) && !/[╭╰└]/.test(frame.screen()) && frame.lines().filter(line => line.startsWith('│ ')).length === 2)
   })
 }
 
@@ -364,7 +366,7 @@ console.log('--- G8: jobGroupFold=never keeps runs open ---')
   ]
   await withTerminal(() => renderList(rows, { jobGroupFold: 'never' }), async frame => {
     check('G8 never：仍成组（组头在）', await settled(() => frame.screen().includes('background jobs ×3')), frame.lines().slice(0, 5).join('|'))
-    check('G8 never：三张卡都留着', ['pwsh-1', 'pwsh-2', 'pwsh-3'].every(id => frame.screen().includes('job: ' + id)))
+    check('G8 never：三张卡都留着', ['pwsh-1', 'pwsh-2', 'pwsh-3'].every(id => frame.screen().includes('Wait ' + id.slice(-1) + '0s')))
     check('G8 never：不出现折叠行', !frame.screen().includes('background jobs folded'))
   })
 }
@@ -387,10 +389,10 @@ console.log('--- G10: a lone card keeps the original rhythm ---')
 {
   const rows = [noteRow(1, 'note one'), jobRow(2, makeJob('pwsh-1', 'completed'))]
   await withTerminal(() => renderList(rows), async frame => {
-    check('G10 单卡在屏上', await settled(() => frame.screen().includes('job: pwsh-1')), frame.lines().slice(0, 6).join('|'))
+    check('G10 单卡在屏上', await settled(() => frame.screen().includes('Wait 10s')), frame.lines().slice(0, 6).join('|'))
     const lines = frame.lines()
     const iNote = idxOf(lines, 'note one')
-    const iCard = idxOf(lines, 'job: pwsh-1')
+    const iCard = idxOf(lines, 'Wait 10s')
     check('G10 单卡不成组（无组头/连接线）',
       !frame.screen().includes('background jobs ×') && !(lines[iCard] ?? '').startsWith('│ ') && !(lines[iCard] ?? '').startsWith('└ '),
       JSON.stringify(lines[iCard]))
@@ -491,7 +493,7 @@ console.log('--- G12: Chat wires channel.jobGroupFold through ---')
     })
   await withTerminal(() => renderChat('never'), async frame => {
     check('G12 never 档：Chat 传下去后三张卡仍开着',
-      await settled(() => frame.screen().includes('background jobs ×3') && frame.screen().includes('job: pwsh-3')),
+      await settled(() => frame.screen().includes('background jobs ×3') && frame.screen().includes('Wait 30s')),
       frame.lines().filter(l => l.trim() !== '').slice(0, 5).join('|'))
     check('G12 never 档：不出现折叠行', !frame.screen().includes('background jobs folded'))
   })
@@ -515,7 +517,7 @@ console.log('--- G13: a long command label wraps in full ---')
     frame.rerender(renderList(rows, { expanded: true }))
     check('G13 长命令尾部可见（换行而非截断）', await settled(() => frame.screen().includes(TAIL)),
       frame.lines().filter(l => l.trim() !== '').slice(0, 5).join('|'))
-    const cardLines = frame.lines().filter(l => l.includes('job: pwsh-1') || l.includes('Get-ChildItem'))
+    const cardLines = frame.lines().filter(l => l.includes('Wait 10s') || l.includes('Get-ChildItem'))
     check('G13 长命令占多行', cardLines.length >= 2, JSON.stringify(cardLines).slice(0, 300))
     check('G13 每个命令正文行都有节色边且没有词标签或树标', frame.lines().filter(line => line.includes('Get-ChildItem')).every(line => line.startsWith('│ ')) && !frame.screen().includes('⎿') && !frame.screen().includes('▾ script'), frame.lines().slice(0, 6).join('|'))
     frame.rerender(renderList(rows))
@@ -592,8 +594,8 @@ console.log('--- G17: command expansion does not move the status out of its caps
   const label = 'cd D:/project\n' + 'Write-Output long-command-part '.repeat(7)
   const rows = [1, 2, 3].map(id => jobRow(id, makeJob('pwsh-' + id, 'completed', { label })))
   await withTerminal(() => renderList(rows, { jobGroupFold: 'never' }), async frame => {
-    check('G17 folded: all three capsules remain visible', await settled(() => frame.screen().includes('job: pwsh-3')))
-    const capsules = frame.lines().filter(line => line.includes('job: pwsh-'))
+    check('G17 folded: all three capsules remain visible', await settled(() => frame.screen().includes('Run Write-Output')))
+    const capsules = frame.lines().filter(line => line.includes('Run Write-Output'))
     check('G17 capsules: status stays bright outside section edges', capsules.length === 3 && capsules.every(line => line.startsWith('✓ ') && !line.includes('│')), JSON.stringify(capsules))
     check('G17 folded: command sections each show one first statement', frame.lines().filter(line => line.startsWith('│ ')).length === 3)
     frame.rerender(renderList(rows, { jobGroupFold: 'never', expanded: true }))
@@ -609,9 +611,9 @@ console.log('--- G18: content rows use continuous section edges, not a group rai
   await withTerminal(() => renderList(rows, { jobGroupFold: 'never', expanded: true }), async frame => {
     check('G18 both sections render', await settled(() => frame.screen().includes('output last')))
     const lines = frame.lines().filter(line => line.trim() !== '')
-    const content = lines.filter(line => !line.includes('background jobs ×') && !line.includes('job: '))
+    const content = lines.filter(line => !line.includes('background jobs ×') && !isCapsule(line))
     check('G18 every command/output row has exactly one edge', content.length === 8 && content.every(line => line.startsWith('│ ') && !line.slice(2).includes('│')), JSON.stringify(content))
-    check('G18 capsules replace group separators without extra rails', lines.filter(line => line.includes('job: ')).every(line => !line.startsWith('│ ')) && !/[╭╰└]/.test(frame.screen()))
+    check('G18 capsules replace group separators without extra rails', lines.filter(line => isCapsule(line)).every(line => !line.startsWith('│ ')) && !/[╭╰└]/.test(frame.screen()))
     check('G18 section marks occur only on first rows', content.filter(line => line.startsWith('│ ' + commandMark + ' ')).length === 2 && content.filter(line => line.startsWith('│ ≡ ')).length === 1)
     const cmd = frame.lines().findIndex(line => line.startsWith('│ ' + commandMark))
     const out = frame.lines().findIndex(line => line.startsWith('│ ≡'))
@@ -639,8 +641,8 @@ console.log('--- G20: summaries stay above zero-gap capsules and folded groups h
   await withTerminal(() => renderList(rows), async frame => {
     check('G20 open: group summary remains', await settled(() => frame.screen().includes('background jobs ×2')))
     const lines = frame.lines()
-    const first = idxOf(lines, 'job: pwsh-1')
-    const second = idxOf(lines, 'job: pwsh-2')
+    const first = idxOf(lines, 'Wait 10s')
+    const second = idxOf(lines, 'Wait 20s')
     check('G20 open: capsule is the only card separator', first >= 0 && second === first + 2 && lines[first + 1]?.startsWith('│ '), lines.slice(0, 6).join('|'))
     check('G20 open: no group bracket remains', !/[╭╰└]/.test(frame.screen()))
   })
@@ -656,7 +658,7 @@ console.log('--- G21: every width keeps content inside the two-column section ed
     const rows = [jobRow(1, makeJob('pwsh-width', 'running', { label, outputLines: [{ text: 'first output' }, { text: 'last output' }] }))]
     await withTerminal(() => renderList(rows, { expanded: true }), async frame => {
       check('G21 ' + cols + ': command and tail both render', await settled(() => frame.screen().includes('COMMAND-END') && frame.screen().includes('last output')))
-      const body = frame.lines().filter(line => line.trim() !== '' && !line.includes('job: '))
+      const body = frame.lines().filter(line => line.trim() !== '' && !isCapsule(line))
       check('G21 ' + cols + ': content rows keep edges without group brackets', body.length >= 4 && body.every(line => line.startsWith('│ ')) && !/[╭╰]/.test(frame.screen()), JSON.stringify(body))
     }, cols)
   }
@@ -679,7 +681,7 @@ console.log('--- G22: narrow sections keep at least twenty-four content columns 
 
 console.log('--- G23: body clicks and Ctrl+O toggle only the command; capsule opens the job ---')
 {
-  const rows = [jobRow(1, makeJob('pwsh-click', 'running', { label: 'cd D:/project\nCOMMAND-LAST-LINE', outputLines: Array.from({ length: 5 }, (_, index) => ({ text: 'CLICK-OUT-' + index })) }))]
+  const rows = [jobRow(1, makeJob('pwsh-click', 'running', { label: 'cd D:/project\nnode script.js COMMAND-LAST-LINE', outputLines: Array.from({ length: 5 }, (_, index) => ({ text: 'CLICK-OUT-' + index })) }))]
   const toggled = new Set<number>()
   const opened: string[] = []
   let allExpanded = false
@@ -721,7 +723,7 @@ console.log('--- G23: body clicks and Ctrl+O toggle only the command; capsule op
     check('G23 global expanded: body click can reopen this command', await settled(() => frame.screen().includes('COMMAND-LAST-LINE')) && !frame.screen().includes('CLICK-OUT-0'))
     frame.stdin.write('\x0f')
     check('G23 Ctrl+O: folds the command again', await settled(() => !frame.screen().includes('COMMAND-LAST-LINE')))
-    await clickText('job: pwsh-click')
+    await clickText('Run script.js')
     check('G23 capsule: opens the correct task rather than expanding', await settled(() => opened[0] === 'pwsh-click') && !frame.screen().includes('COMMAND-LAST-LINE'), JSON.stringify(opened))
   })
 }
@@ -735,7 +737,7 @@ console.log('--- G24: twenty-five script lines expand completely with no control
     frame.rerender(renderList(rows, { expanded: true }))
     check('G24 expanded: twenty-five command rows all paint', await settled(() => frame.screen().includes('SCRIPT-ROW-25')) && frame.lines().filter(line => /SCRIPT-ROW-\d{2}/.test(line)).length === 25 && !frame.screen().includes('script (') && !frame.screen().includes('⎿'), frame.lines().slice(0, 30).join('|'))
     const command = termTest.findText(frame.term, 'SCRIPT-ROW-01')
-    const header = termTest.findText(frame.term, 'job: pwsh-all')
+    const header = termTest.findText(frame.term, 'Run PowerShell script')
     const bodyColor = command === null ? undefined : frame.term.buffer.active.getLine(command.row)?.getCell(command.col)?.getFgColor()
     const rgb = bodyColor === undefined ? '' : `rgb(${(bodyColor >> 16) & 255},${(bodyColor >> 8) & 255},${bodyColor & 255})`
     check('G24 hierarchy: content stays gray and capsule stays bright', command !== null && header !== null && rgb === (await import('../src/theme.js')).getActiveTheme().inactive && frame.term.buffer.active.getLine(header.row)?.getCell(header.col)?.getFgColor() !== bodyColor)

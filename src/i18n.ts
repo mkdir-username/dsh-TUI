@@ -2152,7 +2152,6 @@ const dict = {
   'agent-messages-tab': { zh: '消息', en: 'Messages' },
 
   // ── background jobs (ctx.jobs): JobCard / JobsPanel / status chip ─────
-  'jobs-card-prefix': { zh: '任务：', en: 'job: ' },
   'jobs-status-running': { zh: '运行中', en: 'running' },
   'jobs-status-stopping': { zh: '停止中', en: 'stopping' },
   'jobs-status-completed': { zh: '已完成', en: 'completed' },

@@ -321,7 +321,10 @@ try {
     check('5a: a background Bash is a running job with the file the CLI reported', await settled(() => c5.backgroundJobs[0]?.status === 'running' && (c5.backgroundJobs[0]?.outputFile ?? '').endsWith(`${c5.backgroundJobs[0]?.id}.output`), { timeoutMs: 120_000 }), JSON.stringify(c5.backgroundJobs))
     // (The chip itself is rendered by verify-claude-tasks: here the status
     // line also carries the IDE selection and truncates.)
-    check('5a: the running job card renders, the chip counts it, the turn is over', await settled(() => screen().includes(`${t('jobs-card-prefix')}${c5.backgroundJobs[0]!.id}`) && !c5.working, { timeoutMs: 120_000 })
+    const liveJobTitle = c5.backgroundJobs[0] === undefined
+      ? ''
+      : (await import('../src/jobOperation.js')).describeOperation(c5.backgroundJobs[0])
+    check('5a: the running job card renders, the chip counts it, the turn is over', await settled(() => liveJobTitle !== '' && screen().includes(liveJobTitle) && !c5.working, { timeoutMs: 120_000 })
       && c5.backgroundJobs.filter(job => job.status === 'running').length === 1, screen())
     // A user interrupt of another turn while the job runs.
     await type('Count from 1 to 300, one number per line, nothing else.')
