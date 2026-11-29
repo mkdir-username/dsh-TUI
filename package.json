@@ -262,6 +262,7 @@
     "verify:projection-golden": "node --import tsx/esm scripts/verify-projection-golden.ts",
     "verify:dsh-notices": "node --import tsx/esm scripts/verify-dsh-notices.ts",
     "verify:notice-row-render": "node --import tsx/esm scripts/verify-notice-row-render.tsx",
+    "verify:package-parse": "node --test scripts/package-report.test.mjs",
     "verify:dsh-translate": "node --import tsx/esm scripts/verify-dsh-translate.ts",
     "verify:agent-domain": "node --import tsx/esm scripts/verify-agent-domain.ts",
     "verify:codex-contract": "node --import tsx/esm scripts/verify-codex-contract.ts",

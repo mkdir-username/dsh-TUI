@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { readFile } from 'node:fs/promises'
 import { GUIDE_DIR, guideFiles } from './guide-sources.mjs'
+import { parseReport } from './lib/package-report.mjs'
 
 const input = await new Promise((resolve, reject) => {
   let value = ''
@@ -12,12 +13,7 @@ const input = await new Promise((resolve, reject) => {
   process.stdin.on('error', reject)
 })
 
-const reports = JSON.parse(input)
-// npm 10 emits an array while npm 11 emits an object keyed by package name.
-const report = Array.isArray(reports) ? reports[0] : Object.values(reports)[0]
-if (report === undefined || !Array.isArray(report.files)) {
-  throw new Error('npm pack did not return a package file list')
-}
+const report = parseReport(input)
 
 const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
 const packed = new Set(report.files.map(file => file.path.replaceAll('\\', '/')))

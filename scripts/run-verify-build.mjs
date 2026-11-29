@@ -144,6 +144,7 @@ const GATES = [
   'verify:handoff-stdin',
   'verify:controller-marker-click',
   'verify:notice-row-render',
+  'verify:package-parse',
   'verify:status-fields',
   'verify:live-children',
   'verify:plugin-field-order',
