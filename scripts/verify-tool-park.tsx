@@ -13,7 +13,8 @@
  *  - the park key never reaches the side panel: a parked call, an empty park
  *    and ⌘B all leave it closed, while ⌘/ toggles the split;
  *  - a backend with no park seam says nothing;
- *  - the running card carries the hint, a settled one does not.
+ *  - the running card carries the hint, a settled one does not;
+ *  - a waiting `wait_agent` card carries the hint too, and the key releases it.
  *
  * Runs the real Chat useInput path over fake stdin; assertions read the
  * headless terminal screen and the channel stub's recorder.
@@ -339,6 +340,31 @@ const BACKGROUND_CARD = toolRow({
   check('the wait toast names the job and says nothing more', waiting.notices.length === 1 && waiting.notices[0] === WAIT_TOAST, JSON.stringify(waiting.notices))
   const plain = await press([PLAIN_READ], control, null)
   check('a job_output without wait advertises nothing', !plain.after.includes(HINT))
+}
+
+// ── the core wait_agent call is the same kind of wait ──────────────────────
+// `wait_agent` holds the turn for the next input, up to an hour, and its
+// patched wait publishes into the shared `dsh.job-wait-park` rendezvous. The
+// card must name the key where the wait is visible — without this line the
+// call sits on screen looking unbreakable.
+{
+  const WAIT_AGENT = toolRow({
+    name: 'wait_agent',
+    argsText: '{"timeout_ms":180000}',
+    callView: { card: 'generic', title: 'Wait_agent' },
+  })
+  const waits: Array<{ callId: string; jobId: string }> = []
+  const control = {
+    kill: () => false,
+    parkWait: () => {
+      const wait = { callId: 'call-5', jobId: 'call-5' }
+      waits.push(wait)
+      return wait
+    },
+  }
+  const seeded = await press([WAIT_AGENT], control)
+  check('a waiting wait_agent card advertises the background key', seeded.after.includes(HINT), seeded.after.split('\n').find(line => line.includes('Wait_agent')) ?? '')
+  check('the key releases the wait', waits.length === 1, `${waits.length} waits`)
 }
 
 // ── a delegated child is the same kind of wait ─────────────────────────────

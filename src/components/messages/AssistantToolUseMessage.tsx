@@ -294,6 +294,14 @@ function isWorkflowCall(name: string | undefined): boolean {
   return name === 'workflow'
 }
 
+/** The core's `wait_agent` call is a wait as well: it holds the turn until the
+ *  next input, a completion or its timeout, and the patched wait publishes into
+ *  the same `dsh.job-wait-park` rendezvous, so the same key releases it.
+ *  Name-based like the other wait cards. */
+function isAgentWaitCall(name: string | undefined): boolean {
+  return name === 'wait_agent'
+}
+
 const TEXT_BODY_MAX_LINES = 3
 /** Diff bodies cap at the upstream chat row's 8 (dsh-client-ui-tool's
  *  CHAT_DIFF_MAX_LINES) — denser information than log output. */
@@ -1205,11 +1213,11 @@ export function AssistantToolUseMessage({
     if (isRunning && body.length === 0) {
       body = [dim(t('tool-running-elapsed', { duration: formatDuration(Math.max(0, Date.now() - (tool.startedAt ?? Date.now()))) }))]
     }
-    // A shell card, a delegation card and a workflow card are what the
-    // background key can move: say so on the card itself, where the wait is
-    // visible, instead of leaving the key to a README. The combo follows a
-    // remap of the background action.
-    if (isRunning && (tool.callView?.card === 'terminal' || isJobOutputWait(tool.name, tool.argsFull ?? tool.argsText) || isDelegationCall(tool.name) || isWorkflowCall(tool.name))) {
+    // A shell card, a job-output wait, a delegation, a workflow and the core's
+    // `wait_agent` call are what the background key can release: say so on the
+    // card itself, where the wait is visible, instead of leaving the key to a
+    // README. The combo follows a remap of the background action.
+    if (isRunning && (tool.callView?.card === 'terminal' || isJobOutputWait(tool.name, tool.argsFull ?? tool.argsText) || isDelegationCall(tool.name) || isWorkflowCall(tool.name) || isAgentWaitCall(tool.name))) {
       body.push(dim(t('tool-running-park-hint', { key: comboDisplay(primaryComboString('toolPark'), true) })))
     }
   }
