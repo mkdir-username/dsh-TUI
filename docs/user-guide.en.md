@@ -489,17 +489,28 @@ Keys are in §2.1:
 - `Esc` (with pending) interrupt and re-send
 - `/btw …` side question never interrupts the main turn
 
-### 4.4 Side question /btw
+### 4.4 Inbound events
+
+Every message the harness supplies besides your own prompt gets its own line: a
+finished delegation (`⚡ subagent-settled · Background subagent 7f finished`), a
+settled background job (`⚡ tool-jobs · bash-1 completed`), a peer agent's message
+(`⚡ agent-message`), or a context rebuild
+(`⚡ skill-catalog · 29.8K chars`, header only — the prompt itself is not drawn).
+A settlement, a relay and any producer without a known form carry their text
+under the header; the click folds or unfolds the body. The rows are derived from
+the session log, so a resumed session shows the events it received too.
+
+### 4.5 Side question /btw
 
 `/btw <问题>`: one no-tool, single-turn answer reusing the current context,
 **not written to history, no token counted**.
 Panel `↑/↓` scroll · `c` copy · `Esc` close; in the sidebar panel's follow-up input, `Ctrl+V`/`Alt+V` pastes at the caret.
 
-### 4.5 Trace scene (Ctrl+T / /trace)
+### 4.6 Trace scene (Ctrl+T / /trace)
 
 Full-screen view of the whole session timeline (doesn't pollute scrollback); keys are in §2.7.
 
-### 4.6 Model switching and presets
+### 4.7 Model switching and presets
 
 Switching within a session requires DSH `0.1.2-alpha.3` or later; older versions prompt an upgrade so subagents cannot keep using the previous model. Parked sessions retain their selection.
 
@@ -517,7 +528,7 @@ Switching within a session requires DSH `0.1.2-alpha.3` or later; older versions
 - Third-party permission presets follow in registry order at the end.
 - **After approving a plan or `/plan off`, sandbox and approval policy return to the pre-plan state**.
 
-### 4.7 Questionnaires and approvals
+### 4.8 Questionnaires and approvals
 
 Keys are in §2.7. Key points:
 - Questionnaire **last line is a free-input line** (typing submits together with the option label).
@@ -528,7 +539,7 @@ Keys are in §2.7. Key points:
 - A pending question follows the Notifications switch the same way (title “dsh-TUI · Waiting for your answer”; the body carries the first question's header and question while the options stay in the panel; see `taskNotifications` in §5.3). Local wizard and sign-in questionnaires announce the same way; a subagent's question stays in the panel in this release; the 0.2.2 approval-intent asks are announced the same way. With `jumpBack` on, clicking that notification returns to the pane; a native toast still queued is cancelled if the switch turns off, the session changes, or the question is answered first.
 - A plan review follows the Notifications switch too (title “dsh-TUI · Plan review”; the body carries the question header and question, never the plan or its options; see `taskNotifications` in §5.3). It is the one notice that does not yield: the external notifier maps approvals and ordinary questions to its own notification but not a plan review, so yielding would leave only its generic idle notice, which never says a plan review is waiting. With `jumpBack` on, clicking that notification returns to the pane; a native toast still queued is cancelled if the switch turns off, the session changes, or the plan review is resolved first.
 
-### 4.8 Skills / registry / Goals-Todos
+### 4.9 Skills / registry / Goals-Todos
 
 - `/skills` browses the skill catalog; a direct-call skill joins the command menu as `/name` (dsh-TUI ships no generic skills).
 - `/plan` `/goal` `/feedback` `/permission` come from the DSH registry, merged into the `/` menu.
@@ -538,7 +549,7 @@ Keys are in §2.7. Key points:
   full status (objective, phase, rounds or budget, available commands) as a `/plugins`-shaped transcript block — inline mode has
   no pointer, so a long objective is read from that block.
 
-### 4.9 MCP / Workspace / other
+### 4.10 MCP / Workspace / other
 
 - `/mcp`: lists `mcp__服务器__工具` grouped by server;
   shows a `cordis.patch.yml` snippet when unconfigured.

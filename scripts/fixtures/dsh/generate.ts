@@ -546,8 +546,28 @@ function compactionLegacy(): Fixture {
   }
 }
 
+function inboundNotices(): Fixture {
+  const log = new SessionLog(PEAK)
+  log.add('turn/start', { turn: 1 })
+  log.surface('user/message', userMessage('msg-n1', [
+    text('Background subagent 7f finished and will do no further work unless you send it more.'),
+    text('Its closing message:'),
+    text('verdict: STOP'),
+  ], { kind: 'subagent-settled', form: 'notice', summary: 'Background subagent 7f finished', senderSessionId: '7f' }))
+  log.surface('user/message', userMessage('msg-n2', [], { kind: 'tool-jobs', form: 'notice', summary: 'bash-1 completed' }))
+  log.surface('user/message', userMessage('msg-n3', [text('catalog '.repeat(4000))], { kind: 'skill-catalog', form: 'catalog' }))
+  log.surface('user/message', userMessage('msg-n4', [text('Handoff from the reviewer: the plan contradicts itself on the fallback condition.')], { kind: 'delegation-handoff' }))
+  log.add('step/start', { turn: 1, step: 1 })
+  return {
+    name: 'inbound-notices',
+    description: 'producer-supplied messages: a settlement notice with block breaks, a job notice with an empty body, a 30 KB context catalog, an unknown producer without a form',
+    events: log.events,
+    frames: [],
+  }
+}
+
 export function buildFixtures(): Fixture[] {
-  return [v3Turns(), toolsJobs(), goalTodoPreset(), compactionLegacy()]
+  return [v3Turns(), toolsJobs(), goalTodoPreset(), compactionLegacy(), inboundNotices()]
 }
 
 const toJsonl = (rows: readonly unknown[]): string => rows.map(row => JSON.stringify(row)).join('\n') + (rows.length > 0 ? '\n' : '')
