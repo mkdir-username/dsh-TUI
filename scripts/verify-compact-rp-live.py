@@ -52,6 +52,22 @@ def plain(text):
     return ANSI_CSI.sub('', ANSI_OSC.sub('', text))
 
 
+def replay_has(screen, phrase, cols=120, rows=40):
+    """A diffing renderer writes only the cells that changed, so text split
+    across writes or overwritten by a later frame never appears contiguously in
+    the raw stream. Replay the capture into a terminal and ask the screen."""
+    path = '/tmp/rp-raw-stream.txt'
+    with open(path, 'w') as handle:
+        handle.write(screen)
+    root = os.path.dirname(os.path.abspath(__file__))
+    out = subprocess.run(['node', os.path.join(root, 'lib', 'screen-replay.mjs'),
+                          path, str(cols), str(rows), phrase], capture_output=True, text=True)
+    try:
+        return json.loads(out.stdout)
+    except ValueError:
+        return {'framesWithPhrase': 0, 'firstRow': ''}
+
+
 def session_dir(home=HOME, workspace=WORKSPACE, session=SESSION):
     cwd_key = '--' + workspace.strip('/').replace('/', '-') + '--'
     return os.path.join(home, 'sessions', cwd_key, session)
@@ -364,8 +380,17 @@ def scenario_checkpoint():
         os.write(master, b'/compact\n')
         stage, screen = wait_for(master, screen, 'restruct-plan', 30)
         check('checkpoint: the stage is visible', stage, screen[-600:])
-        note, screen = wait_for(master, screen, 'checkpoint: finish the section in flight', 150)
-        check('checkpoint: the ask is visible in the row', note, screen[-900:])
+        # The ask is due on the cycle's first tick (<=30 s): pump and replay the
+        # capture rather than scanning the raw bytes.
+        note_detail = {'framesWithPhrase': 0, 'firstRow': ''}
+        note_deadline = time.time() + 150
+        while time.time() < note_deadline:
+            note_detail = replay_has(screen, 'checkpoint: finish the section in flight')
+            if note_detail['framesWithPhrase'] > 0:
+                break
+            screen = pump(master, screen, 5)
+        check('checkpoint: the ask is visible in the row', note_detail['framesWithPhrase'] > 0,
+              note_detail.get('firstRow', ''))
         steered = []
         deadline = time.time() + 240
         while time.time() < deadline:

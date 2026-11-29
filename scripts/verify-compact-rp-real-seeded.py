@@ -79,19 +79,32 @@ try:
     stage, screen = probe.wait_for(master, screen, 'restruct-plan', 30)
     print('PASS: restruct-plan stage' if stage else 'FAIL: restruct-plan stage')
 
-    deadline = time.time() + 180
-    seen_note = False
+    # The ask is due on the cycle's first tick (<=30 s). A diffing renderer
+    # writes only changed cells, so a regex over the raw bytes misses text that
+    # is split across writes: replay the capture into a terminal and assert on
+    # the visible screen instead.
+    deadline = time.time() + 90
     seen_stall = False
     while time.time() < deadline:
         screen = probe.pump(master, screen, 2)
-        text = probe.plain(screen)
-        if 'checkpoint: finish the section in flight' in text:
-            seen_note = True
-            break
-        if 'не подавал признаков работы' in text:
+        if 'не подавал признаков работы' in probe.plain(screen):
             seen_stall = True
             break
+    raw_path = '/tmp/rp-raw-stream.txt'
+    with open(raw_path, 'w') as handle:
+        handle.write(screen)
+    replay = subprocess.run(
+        ['node', os.path.join(FORK, 'scripts', 'lib', 'screen-replay.mjs'), raw_path, '120', '40',
+         'checkpoint: finish the section in flight'],
+        capture_output=True, text=True)
+    try:
+        detail = json.loads(replay.stdout)
+    except ValueError:
+        detail = {'framesWithPhrase': 0, 'firstRow': ''}
+    seen_note = detail.get('framesWithPhrase', 0) > 0
     print('PASS: checkpoint ask visible' if seen_note else 'FAIL: checkpoint ask visible')
+    if seen_note:
+        print('row:', detail.get('firstRow'))
     print('--- screen tail ---')
     print(probe.plain(screen)[-1200:])
     print('--- end screen ---')

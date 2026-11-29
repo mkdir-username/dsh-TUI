@@ -54,19 +54,18 @@ try:
     stage, screen = probe.wait_for(master, screen, 'restruct-plan', 30)
     print('PASS: restruct-plan stage' if stage else 'FAIL: restruct-plan stage')
 
-    deadline = time.time() + 180
-    seen_note = False
+    deadline = time.time() + 90
     seen_stall = False
     while time.time() < deadline:
         screen = probe.pump(master, screen, 2)
-        text = probe.plain(screen)
-        if 'checkpoint: finish the section in flight' in text:
-            seen_note = True
-            break
-        if 'не подавал признаков работы' in text:
+        if 'не подавал признаков работы' in probe.plain(screen):
             seen_stall = True
             break
+    detail = probe.replay_has(screen, 'checkpoint: finish the section in flight')
+    seen_note = detail.get('framesWithPhrase', 0) > 0
     print('PASS: checkpoint ask visible' if seen_note else 'FAIL: checkpoint ask visible')
+    if seen_note:
+        print('row:', detail.get('firstRow', ''))
     if seen_stall:
         print('NOTE: verdict reported a silent fork instead of asking')
 
