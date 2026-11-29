@@ -324,6 +324,15 @@ While the model is working, three paths have different placement:
 | `Tab` | Follow-up: wait until the current turn finishes |
 | `Ctrl+Enter` | With a draft: steer, the same placement as `Enter`; on an empty draft: interrupt the turn |
 
+A steer is not queued behind a foreground call. Once the message is accepted into the
+agent's inbox, the channel asks the same park seam the background key asks — the oldest
+`job_output` wait first, then the oldest foreground shell call, delegation or workflow —
+and shows `Moved to the background: …`. The call returns an ack, its work keeps running
+as a background job, and the steer lands at the immediately following step boundary.
+The park runs after the inbox accepts the message, never before: releasing the wait first
+would let the turn cross the boundary without the message. Approvals and questions wait
+on the human and are never released; MCP calls have no seam.
+
 **While a turn is running, a command is always a command; only two kinds of input steer: plain text that is not a command, and a direct skill gesture (`/skill-name …`).** The completion overlay groups commands by their impact on the current conversation: the harmless ones stay on top in their normal style, while gated, interrupting, replacing or steering commands sink to the bottom in the theme's grey (`subtle`, no header row) — where they stay selectable.
 
 - Undelivered messages appear above the editor.

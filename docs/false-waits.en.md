@@ -6,10 +6,10 @@ a human and the agent may do about it.
 
 | surface | where it shows | what actually happens | how long | class | detach |
 |---|---|---|---|---|---|
-| `job_output-wait` | read card "Read output from background job …" | `jobs.wait`: settlement, timeout, or a user steer | up to 10 min (`timeout_ms` clips 900000→600000) | JOB | ⌘B / Ctrl+B on the waiting card |
-| `bash-foreground` | terminal card `❯ command` | the foreground call waits on its process (`waitOnJob`) | as long as the command runs | PROC | ⌘B / Ctrl+B (core patch `patch-dsh-tool-park.mjs`) |
+| `job_output-wait` | read card "Read output from background job …" | `jobs.wait`: settlement, timeout, or a user steer | up to 10 min (`timeout_ms` clips 900000→600000) | JOB | ⌘B / Ctrl+B on the waiting card, or a steer |
+| `bash-foreground` | terminal card `❯ command` | the foreground call waits on its process (`waitOnJob`) | as long as the command runs | PROC | ⌘B / Ctrl+B (core patch `patch-dsh-tool-park.mjs`), or a steer |
 | `delegate-wait` | delegation card (`delegate`, `delegate_fork`) | the call awaits the child's result inside the delegation plugin; the child holds a delegation slot meanwhile | up to 15 min (`delegateTimeoutMs`) | TREE | automatic (settings `dsh-tui.autoBackground`, on by default); ⌘B / Ctrl+B as the manual fallback (plugin seam `dsh.delegate-park`), also while the call is still queued for a slot |
-| `heavy-slot` | terminal card | the slot queue waits for the machine to calm down, then the run | up to 9 min of queue | PROC+QUEUE | ⌘B after it started; the right path is `run_in_background` |
+| `heavy-slot` | terminal card | the slot queue waits for the machine to calm down, then the run | up to 9 min of queue | PROC+QUEUE | ⌘B / Ctrl+B after it started, or a steer; the right path is `run_in_background` |
 | `workflow` | workflow card with phases | waits for every subagent of the batch; the run keeps going after the call returns | minutes | TREE | automatic (settings `dsh-tui.autoBackground`, on by default); ⌘B / Ctrl+B as the manual fallback (core patch `patch-dsh-workflow-steer.mjs`, symbol `dsh.workflow-park`) |
 | `job_kill` | read card | `stopping` until the producer actually stops | seconds | SHORT | — |
 | `ask_user_question` | question dialog | waits for a human; `pending` is not a skip | unbounded | HUMAN | answer / Esc |
@@ -26,12 +26,19 @@ turn on. Settings `dsh-tui.autoBackground` (on by default) now asks the same par
 asks, by kind — `parkDelegation` / `parkWorkflow`, never a shell wait — so the turn continues and
 the handoff or job id arrives afterwards. `off` leaves the manual key as the only exit.
 
+A user steer is not a policy. The other classes stay un-parked on a timer, but a steer the user
+typed is a demand for the next step boundary: once the message is accepted, the channel asks the
+same seam and the holding call returns its ack. PROC, JOB and heavy-slot therefore gain the steer
+as a second exit next to the key; approvals, questions and MCP calls keep their exits (a human is
+the blocker, or there is no seam).
+
 The other classes have their own exits and are deliberately not auto-parked:
 
 - PROC (`bash-foreground`): the tool promotes the call to a job when its own timeout expires
-  (`promoteOnTimeout`), and the key is the "now" accelerator.
-- JOB (`job_output` wait): the model asked to wait and chose the timeout; releasing it behind its
-  back would contradict the call.
+  (`promoteOnTimeout`); the key — or a steer — is the "now" accelerator.
+- JOB (`job_output` wait): the model asked to wait and chose the timeout; the key or a steered
+  message is the human ending that wait deliberately, which is the human's call rather than a
+  policy behind the model's back.
 - NET (`mcp-long-call`): bounded by the configured deadline; the core tool's result schema has no
   room for a synthetic ack, so there is no seam to ask.
 - HUMAN (approvals, `ask_user_question`): the human is the blocker, not the TUI.

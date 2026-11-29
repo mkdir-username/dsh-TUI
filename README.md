@@ -53,7 +53,11 @@ the issue tracker remain upstream's. What this fork adds is listed under
 <summary>Full change list — what differs from upstream</summary>
 
 - **Ctrl+Enter steers instead of interrupting.** Mid-turn, `Enter` and `Ctrl+Enter`
-  send the draft without stopping the turn; `Esc` interrupts. An interrupt also
+  send the draft without stopping the turn; `Esc` interrupts. A steer also releases
+  the foreground wait it would otherwise queue behind — a `job_output` read, the
+  shell command, a delegated child or a workflow — once the message is in the agent's
+  inbox, so it is heard at the next step boundary instead of after a command that can
+  run for minutes; the work itself keeps running in the background. An interrupt also
   silences automatic follow-ups (a Stop hook's verdict, a finished job, a goal
   round, a subagent settlement) until your next message, and the next turn opens
   with a note that the previous one was cancelled.
@@ -395,7 +399,9 @@ line, click tool cards, timeline ticks and `[Image #N]` previews. Inline mode us
 the terminal's native selection.
 
 **When the model is working.** `Enter` or `Ctrl+Enter` steers, `Tab` queues a
-follow-up, `Esc` interrupts. Input that names a command stays a command — `/model`
+follow-up, `Esc` interrupts. A steer releases the foreground call holding the
+turn through the background key's own seam, so a command's runtime never delays
+the message. Input that names a command stays a command — `/model`
 or `/new` reach their own gate instead of silently becoming an interruption; a
 skill gesture such as `/skill-name …` still steers.
 
