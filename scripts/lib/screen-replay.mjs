@@ -12,7 +12,7 @@
  * Prints {"framesWithPhrase":N,"firstRow":"..."}; exit 0 when N > 0.
  */
 import { readFileSync } from 'node:fs'
-import xterm from '@xterm/headless'
+import { createCellTerminal } from './cell-terminal.mjs'
 
 const [rawPath, colsArg, rowsArg, ...phraseParts] = process.argv.slice(2)
 if (rawPath === undefined || phraseParts.length === 0) {
@@ -23,7 +23,7 @@ const cols = Number(colsArg ?? 120)
 const rows = Number(rowsArg ?? 40)
 const phrase = phraseParts.join(' ')
 const raw = readFileSync(rawPath)
-const term = new xterm.Terminal({ cols, rows, scrollback: 0, allowProposedApi: true })
+const term = await createCellTerminal({ cols, rows })
 
 const viewport = () => {
   const lines = []
