@@ -164,7 +164,9 @@ function i18nTexts(value: unknown): string[] {
 
 const interfaceCopy: Array<{ source: string; key: string; lang: 'zh' | 'en'; text: string }> = []
 for (const tip of TIPS) {
-  interfaceCopy.push({ source: 'src/tips.ts', key: tip.id, lang: 'zh', text: tip.zh })
+  // `zh` is optional data (`Tip.zh?`): a tip written en-only has no Chinese
+  // passage to audit, not a passage that breaks the rule.
+  if (tip.zh !== undefined) interfaceCopy.push({ source: 'src/tips.ts', key: tip.id, lang: 'zh', text: tip.zh })
   interfaceCopy.push({ source: 'src/tips.ts', key: tip.id, lang: 'en', text: tip.en })
 }
 for (const [i18nKey, entry] of Object.entries(i18nDict)) {

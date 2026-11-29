@@ -40,7 +40,9 @@ the issue tracker remain upstream's. What this fork adds is listed under
   turn for a key press.
 - **Compaction holds the turn.** `/compact` runs `restruct-plan` first, queues
   what you type one line per message, and keeps waking jobs and subagents in the
-  inbox until the compaction ends.
+  inbox until the compaction ends. Typed mid-turn it waits for the turn instead
+  of refusing; a Stop controller's next-step remark is held out of the
+  un-compacted session, written into the plan, and delivered after the compaction.
 - **`/hs`.** Skips the DSH end-of-turn controller check: bare `/hs` for this step,
   `/hs --on` for the rest of the chat, `/hs --off` to restore. A `⏸ hs` chip in
   the status line shows the state.
@@ -59,7 +61,9 @@ the issue tracker remain upstream's. What this fork adds is listed under
   composer, folded to one line per message with a hover peek, and delivered when
   the compaction ends. The whole cycle (restruct-plan + engine compaction) runs
   inside `Agent.runMaintenance`, so job and subagent wake-ups wait in the inbox
-  instead of cutting in.
+  instead of cutting in. A remark the Stop controller steers at the turn boundary
+  is preserved the same way: its text goes into the plan, and it opens the first
+  turn after the compaction.
 - **The compaction notice names its cause.** A cancelled `/compact` says who
   cancelled it (user, switch, disposal) and that no compaction was made; ten
   seconds of silence says the model's answer is still pending. The fork works in
@@ -707,7 +711,9 @@ idle. A new goal or todo snapshot, or a new session, brings it back, and
 
 **`/compact` holds the turn.** `restruct-plan` runs first, queued input arrives
 after the compaction, and waking jobs or subagents wait in the inbox until the
-cycle ends. `Esc` / `Ctrl+C` cancel the cycle, and the notice says who cancelled
+cycle ends. Mid-turn the command is queued rather than refused: it waits for that
+turn, and the Stop controller's next-step remark is kept for the plan instead of
+extending the turn in the session about to be compacted. `Esc` / `Ctrl+C` cancel the cycle, and the notice says who cancelled
 it and that no compaction was made. The fork itself works in checkpoints: at
 eight minutes, and every four after that, it is asked to finish the section in
 flight and answer with its marker; a fork that produces nothing for ten minutes
