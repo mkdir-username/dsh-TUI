@@ -35,7 +35,7 @@ const { applySidePanelOpen, applySidePanelPanels, applySidePanelRatio } = prefs
 const { settled, sleep } = termTest
 
 const COLS = 120
-const ROWS = 22
+const ROWS = 30
 
 let failed = 0
 function check(name: string, ok: boolean, extra = ''): void {
@@ -211,7 +211,7 @@ try {
   check('keys: downArrow moves focus to the second row (usePanelInput dispatch)', focusedLabelLine().includes('LLL2'), focusedLine().trim() + ' | ' + focusedLabelLine().trim())
 
   // --- 5. SGR click on another row focuses it ------------------------------
-  const cell = findCell('LLL3')
+  const cell = findCell('Run LLL3')
   check('click: target row on screen', cell !== null)
   if (cell !== null) {
     stdin.write('\x1b[<0;' + (cell.col + 1) + ';' + (cell.row + 1) + 'M')

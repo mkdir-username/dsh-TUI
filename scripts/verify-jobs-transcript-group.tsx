@@ -558,8 +558,8 @@ console.log('--- G15: the jobs panel wraps long command/output lines ---')
       frame.stdin.write('e')
       check('G15 面板详情：长命令尾部可见', await settled(() => frame.screen().includes(CMD_TAIL)),
         frame.lines().filter(l => l.trim() !== '').slice(0, 8).join('|'))
-      check('G15 面板列表：长任务名换行后尾部可见', frame.screen().includes(LABEL_TAIL),
-        frame.lines().filter(l => l.includes('service-name') || l.includes(LABEL_TAIL)).join('|'))
+      check('G15 面板列表：操作名有界，长尾部留在命令节', frame.screen().includes('Run deploy'),
+        frame.lines().filter(l => l.includes('Run deploy') || l.includes(LABEL_TAIL)).join('|'))
       check('G15 面板详情：长 stderr 行尾部可见', frame.screen().includes(ERR_TAIL),
         frame.lines().filter(l => l.includes('error:')).slice(0, 3).join('|'))
     },

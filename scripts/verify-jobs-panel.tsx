@@ -846,7 +846,7 @@ await withTerminal(
     // 迁移需把全部条件合进一个 settled 谓词并在其中捕获快照，非平凡改写。
     await sleep(150)
     const text = screen()
-    check('C1 运行卡头含 id/label', text.includes('pwsh-1') && text.includes('gh run watch 42'))
+    check('C1 运行卡头含操作名/命令', text.includes('Watch CI run 42') && text.includes('gh run watch 42'))
     check('C1 瀑布呈现镜像输出', text.includes('build step 1 ok') && text.includes('build step 2 ok'))
   },
 )
@@ -895,10 +895,10 @@ await withTerminal(
     // 迁移需把全部条件合进一个 settled 谓词并在其中捕获快照，非平凡改写。
     await sleep(150)
     const text = screen()
-    check('C3 面板标题与两行任务', text.includes('Background Jobs') && text.includes('pwsh-1') && text.includes('bash-2'))
+    check('C3 面板标题与两行任务', text.includes('Background Jobs') && text.includes('Watch CI run 42') && text.includes('Build'))
     check('C3 面板含操作提示', text.includes('press k twice'), text.split('\n').at(-3) ?? '')
     // 聚焦第一行（默认）→ 详情块展开：完整任务名 + 开始时间 + 输出尾巴。
-    check('C3 聚焦行详情含完整任务名与开始时间', text.includes('gh run watch 42') && text.includes('started'), text.split('\n').slice(0, 8).join('|'))
+    check('C3 聚焦行详情含操作名、job id 与开始时间', text.includes('Watch CI run 42') && text.includes('started') && /job id\s+pwsh-1/.test(text), text.split('\n').slice(0, 8).join('|'))
     check('C3 聚焦行详情含完整命令', text.split('\n').some(line => line.includes('│ ') && line.includes('gh pr checks --watch 42')), text.split('\n').slice(0, 8).join('|'))
     check('C3 聚焦行详情含镜像输出尾巴', text.includes('build step 1 ok') && text.includes('build step 2 ok'))
     // 非聚焦行不展开详情（bash-2 无输出 → 其无输出提示也不应出现）。
@@ -928,8 +928,8 @@ await withTerminal(
     )
     check(
       'C4 默认首行不被聚焦',
-      !rows.some(line => line.includes('pwsh-1') && line.includes('❯')),
-      rows.filter(line => line.includes('pwsh-1')).join('|'),
+      !rows.some(line => line.includes('Watch CI run 42') && line.includes('❯')),
+      rows.filter(line => line.includes('Watch CI run 42')).join('|'),
     )
   },
 )
@@ -944,7 +944,7 @@ await withTerminal(
   async screen => {
     await sleep(150) // 固定窗:探针 C4 渲染落定（回退首行用例）
     const text = screen()
-    check('C4 未知 initialFocusId 回退首行', text.includes('❯') && text.includes('pwsh-1'))
+    check('C4 未知 initialFocusId 回退首行', text.includes('❯') && text.includes('Watch CI run 42'))
   },
 )
 // G16 — side-panel rows put each command under its fixed id/status header.
@@ -966,7 +966,7 @@ console.log('--- G16: panel commands wrap below the job header ---')
         stdin.write('e')
         await settled(() => screen().includes(tail))
         const lines = screen().split('\n')
-        const header = lines.findIndex(line => line.includes('pwsh-1'))
+        const header = lines.findIndex(line => line.includes('Run PowerShell script'))
         const command = lines.findIndex(line => line.includes('Write-Output'))
         check('G16 ' + cols + ' columns: command tail remains visible', screen().includes(tail), lines.slice(0, 8).join('|'))
         check('G16 ' + cols + ' columns: command starts below its id row', command > header && lines[command]?.trimStart().startsWith('│ ') && !screen().includes('⎿'), JSON.stringify(lines.slice(header, command + 2)))
@@ -1096,7 +1096,7 @@ console.log('--- D: /jobs panel owns Esc ---')
 console.log('--- E: panel-variant column allocation ---')
 {
   const full = resolveJobsRowColumns(52)
-  check('E1 宽面板（52）三列全开', full.showProgress && full.showDuration && full.showStatus && full.idWidth === 9 && full.statusWidth === 9 && !full.labelWrap)
+  check('E1 宽面板（52）三列全开', full.showProgress && full.showDuration && full.showStatus && full.kindWidth === 9 && full.statusWidth === 9 && !full.labelWrap)
   const mid46 = resolveJobsRowColumns(46)
   check('E1 中宽面板（46）无进度列、有时长与状态', !mid46.showProgress && mid46.showDuration && mid46.showStatus)
   if (false) { const full2 = resolveJobsRowColumns(46)

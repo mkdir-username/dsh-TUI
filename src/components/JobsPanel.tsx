@@ -5,6 +5,7 @@ import { JobProgress, JobSection, jobCommandRows } from './Chat/JobCard.js'
 import { Markdown } from './Markdown.js'
 import type { Theme } from '../theme.js'
 import { t } from '../i18n.js'
+import { describeOperation, operationKindLabel } from '../jobOperation.js'
 import { Divider } from './design-system/Divider.js'
 import { ExitButton } from './SubagentDashboard.js'
 import { isPlainReturnInput } from '../utils/modifiers.js'
@@ -15,24 +16,25 @@ import type { PanelKeyHandler } from './sidePanel/types.js'
 /**
  * Pure width→column allocation for the roster row (kept side-effect free so
  * regressions can assert the table directly). There is no pid column in this
- * roster. In the side panel, the command gets a wrapped row under the id and
- * status header; full-screen keeps the flexible inline label column.
+ * roster. In the side panel, the command gets a wrapped row under the kind and
+ * status header; full-screen keeps the flexible inline title column.
  */
 export interface JobsRowColumns {
   readonly showProgress: boolean
   readonly showDuration: boolean
   readonly showStatus: boolean
-  readonly idWidth: number
+  /** Fixed first column: the operation kind (was the registry-id column). */
+  readonly kindWidth: number
   readonly statusWidth: number
   /** Full-screen keeps the label in the header; panel rows place it below. */
   readonly labelWrap: boolean
 }
 
 export function resolveJobsRowColumns(width: number): JobsRowColumns {
-  if (width >= 52) return { showProgress: true, showDuration: true, showStatus: true, idWidth: 9, statusWidth: 9, labelWrap: false }
-  if (width >= 44) return { showProgress: false, showDuration: true, showStatus: true, idWidth: 9, statusWidth: 9, labelWrap: false }
-  if (width >= 34) return { showProgress: false, showDuration: true, showStatus: true, idWidth: 8, statusWidth: 6, labelWrap: false }
-  return { showProgress: false, showDuration: false, showStatus: true, idWidth: 7, statusWidth: 6, labelWrap: false }
+  if (width >= 52) return { showProgress: true, showDuration: true, showStatus: true, kindWidth: 9, statusWidth: 9, labelWrap: false }
+  if (width >= 44) return { showProgress: false, showDuration: true, showStatus: true, kindWidth: 9, statusWidth: 9, labelWrap: false }
+  if (width >= 34) return { showProgress: false, showDuration: true, showStatus: true, kindWidth: 8, statusWidth: 6, labelWrap: false }
+  return { showProgress: false, showDuration: false, showStatus: true, kindWidth: 7, statusWidth: 6, labelWrap: false }
 }
 
 export interface JobsPanelProps {
@@ -159,12 +161,12 @@ function JobRowLine({ job, focused, armed, columns, onFocus, expanded, onToggle,
           <Text color={focused ? 'accent' : undefined}>{focused ? '❯' : ' '}</Text>
           <Text color={info.color}>{info.glyph}</Text>
         </Box>
-        <Box width={columns.idWidth} flexShrink={0}>
-          <Text bold={focused} color={focused ? 'accent' : undefined} wrap="truncate-end">{job.id}</Text>
+        <Box width={columns.kindWidth} flexShrink={0}>
+          <Text dimColor={!focused} color={focused ? 'accent' : undefined} wrap="truncate-end">{operationKindLabel(job.kind)}</Text>
         </Box>
-        {/* Full-screen keeps the command in its flexible header column. */}
-        <Box flexGrow={1} flexShrink={1}>
-          <Text bold={focused} wrap={columns.labelWrap && expanded ? 'wrap' : 'truncate-end'}>{job.label}</Text>
+        {/* The operation name; the exact command sits in the section below. */}
+        <Box flexGrow={1} flexShrink={1} minWidth={0}>
+          <Text bold={focused} wrap={columns.labelWrap && expanded ? 'wrap' : 'truncate-end'}>{describeOperation(job)}</Text>
         </Box>
         {columns.showProgress && (
           <Box width={11} flexShrink={0} justifyContent="flex-end">
@@ -194,6 +196,10 @@ function JobRowLine({ job, focused, armed, columns, onFocus, expanded, onToggle,
       {focused && (
         // The detail block starts below the focused job row.
         <Box flexDirection="column" paddingLeft={4}>
+          <Box flexDirection="row" gap={1}>
+            <Box width={7} flexShrink={0}><Text dimColor>{t('jobs-panel-reference')}</Text></Box>
+            <Text dimColor wrap="truncate-end">{job.id}</Text>
+          </Box>
           <Box flexDirection="row" gap={1}>
             <Box width={7} flexShrink={0}><Text dimColor>{t('jobs-panel-started')}</Text></Box>
             <Text dimColor>
@@ -532,7 +538,7 @@ export function JobsPanel({ jobs, onClose, onKill, onSendToChat, initialFocusId,
   // panel form derives everything from the panel width.
   const rowColumns: JobsRowColumns = panelMode
     ? resolveJobsRowColumns(terminalColumns)
-    : { showProgress: progressEligible, showDuration: true, showStatus: true, idWidth: 9, statusWidth: 9, labelWrap: true }
+    : { showProgress: progressEligible, showDuration: true, showStatus: true, kindWidth: 9, statusWidth: 9, labelWrap: true }
   const completed = jobs.filter(job => job.status === 'completed').length
   const failed = jobs.filter(job => job.status === 'failed' || job.status === 'killed').length
 

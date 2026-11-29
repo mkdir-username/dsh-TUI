@@ -2165,6 +2165,7 @@ const dict = {
   'jobs-panel-empty-hint': { zh: '后台运行的命令（run_in_background）会出现在这里', en: 'Commands the agent runs in the background appear here' },
   'jobs-panel-hint': { zh: '↑/↓ 选择 · e 展开/收起 · k 两次停止 · Esc 关闭', en: '↑/↓ select · e expand/fold · press k twice to stop · Esc close' },
   'jobs-kill-armed': { zh: '再按 k 确认停止', en: 'press k again to confirm' },
+  'jobs-panel-reference': { en: 'job id' },
   'jobs-panel-started': { zh: '开始', en: 'started' },
   'jobs-panel-finished': { zh: '结束', en: 'finished' },
   'jobs-panel-context-title': { zh: '后台任务 {{id}}', en: 'Background job {{id}}' },
