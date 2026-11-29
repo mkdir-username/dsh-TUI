@@ -341,7 +341,12 @@ export function createManualCompaction(
         signal,
         delivery: 'caller',
       })
-      deps.notify(`diag activation ok: childId=${String((activation as { childId?: unknown }).childId)}`, { color: 'warning', timeoutMs: 12_000 })
+      try {
+        const { appendFileSync } = await import('node:fs')
+        appendFileSync('/tmp/dsh-activation.log', `${new Date().toISOString()} childId=${String((activation as { childId?: unknown }).childId)} keys=${Object.keys(activation).join(',')}\n`)
+      } catch {
+        // Diagnostics must never change the cycle.
+      }
       const childId = typeof activation.childId === 'string' ? activation.childId : undefined
       const produced = (): number => childId === undefined ? 0 : deps.childActivity?.(childId) ?? 0
       let settled = false
