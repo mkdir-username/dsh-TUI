@@ -632,6 +632,12 @@ An empty session shows the whale logo area at the top (scrolls away with the con
   each agent's model × peak/idle × cache components; hover splits main ¥ / subagent ¥ / unpriced N tok;
   unofficial or unlisted models show tokens only and are marked unpriced;
   **the platform bill is authoritative**)
+- **Live children** are situational state, not chrome, so no preference switch hides them: `● N` counts
+  running/stopping background jobs, `◆ N` counts live subagents (every depth, foreground or background).
+  Both appear only above zero and, once the oldest entry is past a minute, carry its age (`◆ 2 4m12s`) —
+  the count alone cannot tell a fresh delegation from an eight-minute wait. Width pressure shrinks the
+  metered fields first, never these chips. Hover either chip for its own roster: jobs as
+  `id label (elapsed)`, subagents as `name running (elapsed)` with `↳` on nested rows.
 - right group: git branch (**follows the workspace HEAD** — a checkout elsewhere reaches it within about a second, and a detached HEAD clears it) → working directory (compact mode shows the project name until the session moves, then `project›relative` for an in-project move and `project→path` for a move outside) → session title → short session ID (`#` + first 8 chars, for `--resume`)
 - `statusBar.compact` merges the two sides into one row.
 - **Plugin footer fields**: plugins may contribute fields via `ctx.tuiStatus.setField` (three slots: left group's tail / right group's head / right group's tail, with optional hover detail and fullscreen click); `statusBar.pluginFields` (default on) hides every plugin field at once without uninstalling anything.

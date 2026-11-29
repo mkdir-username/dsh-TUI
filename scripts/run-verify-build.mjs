@@ -145,6 +145,7 @@ const GATES = [
   'verify:controller-marker-click',
   'verify:notice-row-render',
   'verify:status-fields',
+  'verify:live-children',
   'verify:plugin-field-order',
   'verify:plugin-field-picker',
   'verify:mention-providers',

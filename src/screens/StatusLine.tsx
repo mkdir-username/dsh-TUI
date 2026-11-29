@@ -1,5 +1,5 @@
 import React from 'react'
-import { Box, Text, useTerminalSize, useTheme } from '../ui.js'
+import { Box, Text, useAnimationFrame, useTerminalSize, useTheme } from '../ui.js'
 import type { Color } from '../ink/styles.js'
 import { formatTokens } from '../terminal-utils/format.js'
 import { t } from '../i18n.js'
@@ -13,11 +13,27 @@ import { formatClock } from '../trajectory/format.js'
 import { GoalStatusChip } from '../components/GoalTodoPanel.js'
 import { formatGoalBudget } from '../channel/goal-command.js'
 import { formatJobDuration, type BackgroundJobState } from '../dsh-adapter/jobs.js'
+import { preview } from '../channel/transcript.js'
 import type { TuiStatusFieldEntry, TuiStatusFieldSlot, TuiStatusFieldTone } from '../dsh-adapter/status.js'
 
 /** Stable fallback for stubbed channels: verify/repro harnesses render the
  *  real Chat with partial channel literals that predate the jobs field. */
 const NO_BACKGROUND_JOBS: readonly BackgroundJobState[] = []
+/** Stable fallback for the same harnesses: they also predate `subagents`. */
+const NO_SUBAGENTS: readonly SubagentState[] = []
+/** Below this age a live roster reads as a bare count: a fresh delegation is
+ *  the common case, and the row is already contested for width. Past it the
+ *  chip says how long the oldest entry has been running — the half a held
+ *  turn needs, since the count alone cannot distinguish 3 seconds from 8
+ *  minutes. */
+const LIVE_AGE_MIN_MS = 60_000
+
+/** ` 4m12s` when the oldest live entry is past a minute, empty before that. */
+function liveAgeSuffix(startedAt: readonly number[], now: number): string {
+  if (startedAt.length === 0) return ''
+  const oldest = startedAt.reduce((min, value) => (value < min ? value : min))
+  return now - oldest < LIVE_AGE_MIN_MS ? '' : ` ${formatJobDuration({ startedAt: oldest }, now)}`
+}
 import type { ChannelUi as Channel } from '../adapter/channel/ui-policy.js'
 /** 同上：partial channel 字面量可能早于 mainCost/subagentCost 字段（R4 兼容）。 */
 /** A reported session cost: `$0.0123` for USD (sub-dollar keeps 4 places,
@@ -52,7 +68,7 @@ import {
   tpsStats,
 } from './StatusMetrics.js'
 import type { WaveBand } from '../dsh-adapter/types.js'
-import type { ContextOccupancy } from '../adapter/ports/channel-view.js'
+import type { ContextOccupancy, SubagentState } from '../adapter/ports/channel-view.js'
 
 /**
  * The footer under the prompt input: the segmented context progress bar on
@@ -128,6 +144,7 @@ type BuiltinHoverTarget =
   | 'cost'
   | 'goal'
   | 'jobs'
+  | 'agents'
   | 'model'
   | 'git'
   | 'sessionId'
@@ -491,14 +508,43 @@ const selectionBadge = formatSelectionBadge(channel.selection)
   const liveJobs = (channel.backgroundJobs ?? NO_BACKGROUND_JOBS).filter(
     job => job.status === 'running' || job.status === 'stopping',
   )
+  // The agents chip mirrors the subagent roster the /agents dashboard reads:
+  // every live child at every depth, foreground and background alike. Without
+  // it a held turn (or a child that outlived its turn) had no footer presence
+  // at all, so the agent's own "waiting on a subagent" was the only report.
+  const liveSubagents = (channel.subagents ?? NO_SUBAGENTS).filter(
+    agent => agent.status === 'running' || agent.status === 'starting',
+  )
+  // Re-render once a second while a roster is live: the age suffix is derived
+  // from Date.now(), and a footer that never repaints would freeze it exactly
+  // during the long waits this chip exists to expose. Idle costs nothing.
+  const [footerRef] = useAnimationFrame(
+    liveJobs.length + liveSubagents.length > 0 ? 1000 : null,
+  )
+  const now = Date.now()
   const jobsPart: FieldPart | undefined = liveJobs.length === 0
     ? undefined
     : {
         key: 'jobs',
         id: 'jobs',
+        // Situational state outranks decoration: under width pressure the
+        // model/cwd fields give way, not the running roster.
+        flexShrink: 0,
         node: (
           <Text color="toolDotTask">
-            {'● '}{liveJobs.length}
+            {'● '}{liveJobs.length}{liveAgeSuffix(liveJobs.map(job => job.startedAt), now)}
+          </Text>
+        ),
+      }
+  const agentsPart: FieldPart | undefined = liveSubagents.length === 0
+    ? undefined
+    : {
+        key: 'agents',
+        id: 'agents',
+        flexShrink: 0,
+        node: (
+          <Text color="professionalBlue">
+            {'◆ '}{liveSubagents.length}{liveAgeSuffix(liveSubagents.map(agent => agent.startedAt), now)}
           </Text>
         ),
       }
@@ -545,6 +591,7 @@ const selectionBadge = formatSelectionBadge(channel.selection)
         }]
       : []),
     ...(jobsPart !== undefined ? [jobsPart] : []),
+    ...(agentsPart !== undefined ? [agentsPart] : []),
     ...contextParts,
     ...(statusBar.tokens
       ? [{
@@ -763,7 +810,7 @@ const selectionBadge = formatSelectionBadge(channel.selection)
     // Taking the width from the same source the bar already uses makes the
     // three rows agree by construction. verify-trace-scene part D walks a
     // ladder of widths and asserts the wake reaches the right margin at each.
-    <Box paddingX={1} width={columns} flexShrink={0}>
+    <Box ref={footerRef} paddingX={1} width={columns} flexShrink={0}>
       <Box flexDirection="column" width="100%">
         {/* Row 1: segmented context bar, its own line, first (pi-nano-context
             placement — the bar sits directly under the transcript). Rendered
@@ -1109,6 +1156,29 @@ function buildHoverDetail(
           {dim('jobs ')}
           {shown.map(job => `${job.id} ${job.label} (${formatJobDuration(job)})`).join(' · ')}
           {rest > 0 ? ` · +${rest}` : ''}
+        </Text>
+      )
+    }
+    case 'agents': {
+      // Every live child, no cap: the chip's count is the roster size, so the
+      // detail must not quietly drop the tail. A narrow row truncates the
+      // line instead (and /agents holds the full dashboard).
+      const live = (channel.subagents ?? NO_SUBAGENTS).filter(
+        agent => agent.status === 'running' || agent.status === 'starting',
+      )
+      if (live.length === 0) return null
+      return (
+        <Text wrap="truncate">
+          {dim('agents ')}
+          {live.map(agent => {
+            // The catalog name (`reviewer/checker`) identifies a child; the
+            // description is the fallback for rows recorded before names.
+            const label = preview(agent.name !== undefined && agent.name !== '' ? agent.name : agent.description, 32)
+            // A nested child keeps its tree shape visible: depth 1 is spawned by
+            // the main loop, deeper rows by another agent.
+            const nested = agent.depth !== undefined && agent.depth > 1 ? '↳ ' : ''
+            return `${nested}${label} ${t('subagent-status-running')} (${formatJobDuration({ startedAt: agent.startedAt })})`
+          }).join(' · ')}
         </Text>
       )
     }

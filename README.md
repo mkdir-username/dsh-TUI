@@ -811,7 +811,10 @@ tokens, session cost estimate (main + subagents), Git and session metadata. Titl
 trajectory-strip and session-state animations update independently of the
 transcript and pause when idle or unfocused. The context bar's fill follows
 backend occupancy while its colors estimate content composition; compaction clears
-obsolete estimates, and missing composition shows a single used block.
+obsolete estimates, and missing composition shows a single used block. Live work
+keeps its own two chips, outside the preference switches: `● N` for running
+background jobs and `◆ N` for live subagents at any depth; past a minute each
+carries the oldest entry's age, and hovering one lists its whole live roster.
 
 **Notifications.** One switch covers four moments: task completion, an approval
 waiting for your decision, a question waiting for your answer, and a plan review
