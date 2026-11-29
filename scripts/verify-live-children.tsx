@@ -210,7 +210,7 @@ const LIVE = [
     const jobsAt = findText(rig.term, '● 1')
     if (jobsAt === null) throw new Error('jobs chip not found')
     hover(rig.stdin, jobsAt.col + 1, jobsAt.row + 1)
-    check('1k: the jobs hover keeps its own roster', await settled(() => screenHas(rig.term, 'bash-2') && screenHas(rig.term, 'sleep 300')))
+    check('1k: the jobs hover keeps its own roster by operation name', await settled(() => screenHas(rig.term, 'Wait 300s') && !screenHas(rig.term, 'bash-2')))
     check('1l: the settled job stays out of its hover', !screenHas(rig.term, 'make ci'))
   } finally {
     await rig.unmount()
