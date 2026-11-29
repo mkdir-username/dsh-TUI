@@ -1696,6 +1696,8 @@ export function MessageList({
               sender={teamSenderOf(row)}
               rowAction={row.action}
               controllerTitle={row.controllerTitle}
+              noticeTitle={row.noticeTitle}
+              noticeLabel={row.noticeLabel}
               streaming={displayStreaming}
               thinkingOpen={row.thinkingOpen === true}
               durationMs={row.durationMs}
@@ -1784,6 +1786,10 @@ type MemoRowProps = {
   /** Click action carried by the row itself (the controller marker). */
   rowAction: ChatRow['action']
   controllerTitle: ChatRow['controllerTitle']
+  /** Producer-supplied message row: the divider header the projector built. */
+  noticeTitle: ChatRow['noticeTitle']
+  /** Producer-supplied message row: the dim line naming the body's origin. */
+  noticeLabel: ChatRow['noticeLabel']
   /** Session cwd for the indicator's display-path relativization (T-FIX-01). */
   sessionCwd: string | undefined
   streaming: boolean
@@ -1895,6 +1901,8 @@ function TranscriptRow({
   sender,
   rowAction,
   controllerTitle,
+  noticeTitle,
+  noticeLabel,
   sessionCwd,
   streaming,
   thinkingOpen,
@@ -2170,6 +2178,17 @@ function TranscriptRow({
       )
     }
     case 'notice':
+      if (noticeTitle !== undefined) {
+        return (
+          <Box marginTop={1} flexDirection="column" ref={ref}>
+            <Divider title={` ${noticeTitle} `} />
+            <Box paddingLeft={2} flexDirection="column" onClick={foldClickable ? foldOnClick : undefined}>
+              <Text dimColor>{noticeLabel ?? t('notice-event-label')}</Text>
+              <Text wrap="wrap">{displayText}</Text>
+            </Box>
+          </Box>
+        )
+      }
       if (controllerTitle !== undefined) {
         return (
           <Box marginTop={1} flexDirection="column" ref={ref}>
