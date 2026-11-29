@@ -71,21 +71,29 @@ class ScriptedAdapter extends LlmAdapter {
 }
 
 /** One channel per scene: the fake services own their own counters. */
-async function makeWorld(scene, { sendMessage = true } = {}) {
+async function makeWorld(scene, { sendMessage = true, childIdInReceipt = true, roster = false } = {}) {
   const record = { steers: [], disposed: 0, compactions: 0 }
   const fork = Promise.withResolvers()
   /** The real engine takes a while; holding it keeps the post-stop row
    *  observable instead of racing the poller for one microtask. */
   const gate = Promise.withResolvers()
+  /** The host registers the child a moment after the receipt resolves, so the
+   *  roster grows later — the cycle has to diff it, not read it once. */
+  let registered = false
+  const childId = `child-${scene}`
   const subagents = {
     getProvider: name => name === 'fork' ? { name } : undefined,
     startActivation() {
+      setTimeout(() => { registered = true }, 5)
       return Promise.resolve({
         result: fork.promise,
-        childId: `child-${scene}`,
+        ...(childIdInReceipt ? { childId } : {}),
         dispose: async () => { record.disposed += 1 },
       })
     },
+  }
+  if (roster) {
+    subagents.listChildren = async () => (registered ? [{ id: childId }] : [])
   }
   if (sendMessage) {
     subagents.sendMessage = async (_sender, id, content, options) => {
@@ -259,6 +267,43 @@ function watchNotes(channel) {
   check('scene F: a short lead-in stays silent before its window', busyCheckpoint({ ...base, now: 5_999 }) === false)
   check('scene F: a short lead-in asks at its window', busyCheckpoint({ ...base, now: 6_000 }) === true)
   check('scene F: after the first ask the repeat interval rules', busyCheckpoint({ ...base, now: 7_000, lastAskedAt: 6_000 }) === false)
+}
+
+// ── scene G: the receipt names no child, the roster supplies the address ──
+{
+  const world = await makeWorld('g', { childIdInReceipt: false, roster: true })
+  const watch = watchNotes(world.channel)
+  try {
+    world.channel.compact()
+    check('scene G: the roster address receives the ask', await settled(() => world.record.steers.length > 0, { stepMs: 5 }), JSON.stringify(world.record.steers.map(entry => entry.id)))
+    check('scene G: the ask names the rostered child', world.record.steers[0]?.id === 'child-g', String(world.record.steers[0]?.id))
+    check('scene G: the row names the checkpoint', await settled(() => watch.notes.has('checkpoint'), { stepMs: 4 }), [...watch.notes].join(','))
+    world.fork.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'RP_DONE g' }] })
+    check('scene G: the cycle still runs the compaction', await settled(() => world.record.compactions === 1))
+  } finally {
+    watch.stop()
+    world.gate.resolve()
+    world.fork.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'RP_DONE g' }] })
+    await world.close()
+  }
+}
+
+// ── scene H: no receipt, no roster — the cycle says so instead of hiding ──
+{
+  const world = await makeWorld('h', { childIdInReceipt: false })
+  try {
+    world.channel.compact()
+    check('scene H: the cycle reaches its stage', await settled(() => world.channel.manualCompactionStage?.phase === 'restruct-plan'))
+    check('scene H: no ask without an address', world.record.steers.length === 0, String(world.record.steers.length))
+    check('scene H: the missing address is reported', await settled(
+      () => world.channel.notifications.some(item => item.text.includes('без id ребёнка')),
+      { stepMs: 10 },
+    ), world.channel.notifications.map(item => item.text).join(' | '))
+  } finally {
+    world.gate.resolve()
+    world.fork.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'RP_DONE h' }] })
+    await world.close()
+  }
 }
 
 rmSync(root, { recursive: true, force: true })

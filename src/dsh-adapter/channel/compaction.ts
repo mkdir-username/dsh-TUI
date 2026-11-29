@@ -72,7 +72,12 @@ interface SubagentsService {
     readonly request: { readonly prompt: ReadonlyArray<{ readonly type: 'text'; readonly text: string }>; readonly parent: Agent }
     readonly signal: AbortSignal
     readonly delivery: 'caller'
-  }): Promise<{ readonly result: Promise<RestructPlanResult>; readonly dispose?: () => Promise<void> }>
+  }): Promise<{ readonly result: Promise<RestructPlanResult>; readonly childId?: unknown; readonly dispose?: () => Promise<void> }>
+  /** Direct children of one parent session. Older hosts serve `listChildren`;
+   *  rc.2 dropped it in favour of the recursive `listDescendants`. Either way
+   *  the roster is the fallback address for a fork whose receipt names none. */
+  listChildren?(parentSessionId: string, signal?: AbortSignal): Promise<readonly { readonly id?: unknown }[]>
+  listDescendants?(rootSessionId: string, signal?: AbortSignal): Promise<readonly { readonly id?: unknown; readonly parentId?: unknown }[]>
   /** Best-effort steer to a direct continuable child (host 0.2+). Nullish on an
    *  older host: the fork gets no checkpoint ask, while the hang watchdog still
    *  applies. */
@@ -400,6 +405,39 @@ export function createManualCompaction(
       default: return reason instanceof Error ? reason.message : 'отмена'
     }
   }
+  /** The direct-child roster, when the host serves one. Ids only: the cycle
+   *  needs an address for the steer, not a catalog row. */
+  async function childRoster(service: SubagentsService, parent: Agent): Promise<ReadonlySet<string> | undefined> {
+    const parentId = String(parent.session.id)
+    let rows: readonly { readonly id?: unknown }[] | undefined
+    try {
+      if (typeof service.listChildren === 'function') rows = await service.listChildren(parentId)
+      else if (typeof service.listDescendants === 'function') {
+        rows = (await service.listDescendants(parentId)).filter(row => row.parentId === parentId)
+      }
+    } catch {
+      return undefined
+    }
+    if (rows === undefined) return undefined
+    const ids = new Set<string>()
+    for (const row of rows) if (typeof row.id === 'string') ids.add(row.id)
+    return ids
+  }
+
+  /** The child that appeared since the pre-activation snapshot. It registers a
+   *  moment after the receipt resolves, so the diff is retried briefly. */
+  async function childFromRoster(service: SubagentsService, parent: Agent, before: ReadonlySet<string> | undefined): Promise<string | undefined> {
+    if (before === undefined) return undefined
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const after = await childRoster(service, parent)
+      if (after !== undefined) {
+        for (const id of after) if (!before.has(id)) return id
+      }
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    return undefined
+  }
+
   async function runRestructPlan(ctx: Context, agent: Agent, cycle: CompactCycle, holdSignal?: AbortSignal): Promise<{ ok: true; notice: string; degraded?: boolean; stalled?: boolean } | { ok: false; reason: string }> {
     rpTrace('entry')
     deps.notify('rp-trace: entry', { color: 'warning', timeoutMs: 12_000 })
@@ -425,6 +463,10 @@ export function createManualCompaction(
     ])
     let activation: { readonly result: Promise<RestructPlanResult>; readonly dispose?: () => Promise<void>; readonly childId?: unknown } | undefined
     try {
+      // Read before the activation: the receipt normally names the child, but a
+      // host that answers with `result` alone would leave the cycle blind — no
+      // ask, no watchdog — and the roster diff is then the only address.
+      const rosterBefore = await childRoster(subagents, agent)
       rpTrace('activation:start')
       deps.notify('rp-trace: activation start', { color: 'warning', timeoutMs: 12_000 })
       activation = await subagents.startActivation({
@@ -434,9 +476,15 @@ export function createManualCompaction(
         signal,
         delivery: 'caller',
       })
-      rpTrace(`activation:resolved childId=${String((activation as { childId?: unknown }).childId)} keys=${Object.keys(activation).join(',')}`)
+      const receiptId = (activation as { childId?: unknown }).childId
+      const childId = typeof receiptId === 'string'
+        ? receiptId
+        : await childFromRoster(subagents, agent, rosterBefore)
+      rpTrace(`activation:resolved childId=${String(childId)} keys=${Object.keys(activation).join(',')}${typeof receiptId === 'string' ? '' : ':roster'}`)
       deps.notify('rp-trace: activation resolved', { color: 'warning', timeoutMs: 12_000 })
-      const childId = typeof activation.childId === 'string' ? activation.childId : undefined
+      if (childId === undefined) {
+        deps.notify('compact-rp: форк без id ребёнка — просьба о контрольной точке и сторож недоступны', { color: 'warning', timeoutMs: 12_000 })
+      }
       const produced = (): number => childId === undefined ? 0 : deps.childActivity?.(childId) ?? 0
       let settled = false
       /** The one place that writes the row's note: the model wait never
