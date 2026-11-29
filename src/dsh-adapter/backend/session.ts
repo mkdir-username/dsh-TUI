@@ -383,8 +383,12 @@ export function createDshSession(ctx: Context, target: DshSessionTarget, options
       // writes again. `switch`/`dispose` leave it off, so a session switch or a
       // rewind still wakes the agent exactly as before.
       const options = cancelOptionsFor(cause)
-      if (options === undefined) dropOwn(() => agent.cancel({ kind: 'user' }))
-      else agent.cancel({ kind: 'user' }, options)
+      // Every cancel here is this session's own: the discards the kernel reports
+      // inside the call must not read as ones nobody asked for (#1759 F2).
+      dropOwn(() => {
+        if (options === undefined) agent.cancel({ kind: 'user' })
+        else agent.cancel({ kind: 'user' }, options)
+      })
       // The kernel cancel settles its bookkeeping synchronously: the answer
       // is definitive either way (kept ids for a 'user' cancel, an emptied
       // queue otherwise).
