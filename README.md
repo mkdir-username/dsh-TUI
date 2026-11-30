@@ -46,6 +46,14 @@ the issue tracker remain upstream's. What this fork adds is listed under
 - **Automatic park.** `autoBackground` (on by default) asks the same seam the
   moment a delegation or workflow starts waiting, so a long child never holds a
   turn for a key press.
+- **Version chip.** The footer's right tail carries `v<version>`, dim while this
+  window runs the release `~/.dsh/runtime/current` points at. A launcher that
+  publishes a newer release while the window stays open flips the same chip to
+  `⚠️ v<version>` in the warning tone within ten seconds — the process keeps
+  what it booted, so the chip is the only place that says it is behind. Hovering
+  names both releases and `/restart`. A rollback (the window newer than the
+  pointer) and an unreadable order stay quiet: the chip never asks for a restart
+  into an older build.
 - **Compaction holds the turn.** `/compact` runs `restruct-plan` first, queues
   what you type one line per message, and keeps waking jobs and subagents in the
   inbox until the compaction ends. Typed mid-turn it waits for the turn instead
