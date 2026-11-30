@@ -53,7 +53,9 @@ the issue tracker remain upstream's. What this fork adds is listed under
   what it booted, so the chip is the only place that says it is behind. Hovering
   names both releases and `/restart`. A rollback (the window newer than the
   pointer) and an unreadable order stay quiet: the chip never asks for a restart
-  into an older build.
+  into an older build. The agent is told the same fact once per turn through its
+  own next-step inbox (`restart_session`, naming both releases), which needs no
+  hook process and cannot block a turn the way a hook exit code can.
 - **Compaction holds the turn.** `/compact` runs `restruct-plan` first, queues
   what you type one line per message, and keeps waking jobs and subagents in the
   inbox until the compaction ends. Typed mid-turn it waits for the turn instead

@@ -154,6 +154,7 @@ import { reserveMount, reserveNewSession } from '../sessionMounts.js'
 import { getHostDialogStore, type TuiDialogRuntime } from './dialogs.js'
 import { getHostStatusStore, type TuiStatusRuntime } from './status.js'
 import { mountReleaseChip } from './release-chip.js'
+import { mountReleaseRestart } from './release-restart.js'
 import { attachSessionListMetadata } from './session-list-metadata.js'
 import { createActivityStore } from './activity-store.js'
 import { createContextOccupancyStore } from './context-occupancy.js'
@@ -3565,8 +3566,10 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
   setActiveBrand(resolveBrand(config.brand, backendChoice))
   const liveThemeHost = (): TuiThemeHost | undefined => getHostThemes(ctx.get('tuiThemes') as TuiThemeRuntime | undefined)
   // The version chip: a window that keeps the release it booted with would
-  // otherwise never mention that the launcher has published another one.
+  // otherwise never mention that the launcher has published another one. The
+  // agent gets the same fact once per turn, in its own next-step inbox.
   mountReleaseChip(ctx)
+  mountReleaseRestart(ctx, { ownerAgentId: () => channel.agentId })
   const buildChat = (): React.ReactElement => React.createElement(Chat, {
     channel,
     renderScene: createChannelSceneOutlet(() => rawChannel.pluginScene),

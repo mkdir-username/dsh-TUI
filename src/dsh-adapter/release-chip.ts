@@ -12,7 +12,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import { installedTuiVersion } from '../update.js'
-import { resolveReleaseDrift, releaseChip } from './release-drift.js'
+import { resolveReleaseDrift, releaseChip, type ReleaseDrift } from './release-drift.js'
 import type { TuiStatusRuntime } from './status.js'
 
 /** The chip's own footer key; another plugin may shadow it, never collide with it. */
@@ -30,10 +30,18 @@ const MAX_CELLS = 24
  * A composition without the status service (a bare embed, an older patch) gets
  * no-op behaviour: the footer simply has no chip, never a broken one.
  * @param ctx - the TUI plugin's context, which owns the service and the effect.
+ * @param options - drift reader and period overrides (probe seams).
  */
-export function mountReleaseChip(ctx: Context): void {
+export function mountReleaseChip(
+  ctx: Context,
+  options: {
+    readonly readDrift?: () => ReleaseDrift | undefined
+    readonly intervalMs?: number
+  } = {},
+): void {
   const status = ctx.get('tuiStatus') as TuiStatusRuntime | undefined
   if (status === undefined || typeof status.setField !== 'function') return
+  const readDrift = options.readDrift ?? (() => resolveReleaseDrift())
   const version = installedTuiVersion()
   let text: string | undefined
   let dispose: (() => void) | undefined
@@ -41,7 +49,13 @@ export function mountReleaseChip(ctx: Context): void {
 
   const tick = (): void => {
     if (stopped) return
-    const chip = releaseChip(version, resolveReleaseDrift())
+    let drift: ReleaseDrift | undefined
+    try {
+      drift = readDrift()
+    } catch {
+      drift = undefined
+    }
+    const chip = releaseChip(version, drift)
     if (chip?.text === text) return
     text = chip?.text
     const previous = dispose
@@ -58,7 +72,7 @@ export function mountReleaseChip(ctx: Context): void {
   }
 
   tick()
-  const timer = setInterval(tick, RELEASE_CHIP_INTERVAL_MS)
+  const timer = setInterval(tick, options.intervalMs ?? RELEASE_CHIP_INTERVAL_MS)
   timer.unref?.()
   ctx.effect(() => () => {
     stopped = true

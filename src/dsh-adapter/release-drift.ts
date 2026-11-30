@@ -186,3 +186,31 @@ function currentReleasePath(pointer: string): string {
     return pointer
   }
 }
+
+/** The sentence the chip's hover and the per-turn injection both start from. */
+export function releaseDriftSummary(drift: ReleaseDrift): string {
+  return `running release ${drift.booted}, current release ${drift.current}`
+}
+
+/**
+ * The per-turn instruction for a window that is behind.
+ *
+ * The text names both releases and one action, because the failure it repairs
+ * is invisible from inside the window: a patch that is already shipped simply
+ * is not there, and re-diagnosing its absence wastes the turn.
+ * @param drift - the drift pair read for this window.
+ * @returns one markdown block, model-facing.
+ */
+export function releaseRestartPrompt(drift: ReleaseDrift): string {
+  return [
+    '## Release drift — MUST',
+    '',
+    `This session's process booted runtime release \`${drift.booted}\`; \`~/.dsh/runtime/current\` is \`${drift.current}\`.`,
+    'Everything patched into the runtime after the booted release is missing from this window, so a fix that is',
+    'already shipped still looks broken here.',
+    '',
+    `MUST: call \`restart_session\` now — reason "stale runtime release ${drift.booted} → ${drift.current}" —`,
+    'before any further work, then continue the task after the boot message. Until the replacement runs, do not',
+    're-diagnose a failure this window reports.',
+  ].join('\n')
+}
