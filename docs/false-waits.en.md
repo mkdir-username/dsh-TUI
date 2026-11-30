@@ -4,18 +4,22 @@ A call that looks like work but waits under the hood. "Waiting" is not "work": t
 spinning, the status line keeps the last step's tps, and the turn does not move. The class says what
 a human and the agent may do about it.
 
+`Ctrl+B` is the chord; the matcher also accepts `⌘B` as its macOS alias, but a terminal
+delivers that only when the terminal itself is bound to send it (Ghostty's default keeps
+Command chords), so the key to press is `Ctrl+B`.
+
 | surface | where it shows | what actually happens | how long | class | detach |
 |---|---|---|---|---|---|
-| `job_output-wait` | read card "Read output from background job …" | `jobs.wait`: settlement, timeout, or a user steer | up to 10 min (`timeout_ms` clips 900000→600000) | JOB | ⌘B / Ctrl+B on the waiting card, or a steer; the result says the user ended the wait and names the next read |
-| `wait_agent-wait` | generic card `Wait_agent({...})` | the core wait for the agent's next input: an agent message, a completion notice or user steering | up to 1 h (`timeout_ms` 10 s…1 h) | WAIT | ⌘B / Ctrl+B on the waiting card (core patch `patch-dsh-agent-wait-park.mjs`, the shared `dsh.job-wait-park` ticket), or any new input; the result carries `parked: true` and a note, and its call id is not a job — the note never sends the model to `job_output` |
-| `bash-foreground` | terminal card `❯ command` | the foreground call waits on its process (`waitOnJob`) | as long as the command runs | PROC | ⌘B / Ctrl+B (core patch `patch-dsh-tool-park.mjs`), or a steer; a park names the command, the job and the next read |
-| `delegate-wait` | delegation card (`delegate`, `delegate_fork`) | the call awaits the child's result inside the delegation plugin; the child holds a delegation slot meanwhile | up to 15 min (`delegateTimeoutMs`) | TREE | automatic (settings `dsh-tui.autoBackground`, on by default); ⌘B / Ctrl+B as the manual fallback (plugin seam `dsh.delegate-park`), also while the call is still queued for a slot; the handoff note names the task and the cause (the key or the deadline) |
-| `heavy-slot` | terminal card | the slot queue waits for the machine to calm down, then the run | up to 9 min of queue | PROC+QUEUE | ⌘B / Ctrl+B after it started, or a steer; the right path is `run_in_background` |
-| `workflow` | workflow card with phases | waits for every subagent of the batch; the run keeps going after the call returns | minutes | TREE | automatic (settings `dsh-tui.autoBackground`, on by default); ⌘B / Ctrl+B as the manual fallback (core patch `patch-dsh-workflow-steer.mjs`, symbol `dsh.workflow-park`); the core text already names the run, its job and the next read |
+| `job_output-wait` | read card "Read output from background job …" | `jobs.wait`: settlement, timeout, or a user steer | up to 10 min (`timeout_ms` clips 900000→600000) | JOB | `Ctrl+B` on the waiting card, or a steer; the result says the user ended the wait and names the next read |
+| `wait_agent-wait` | generic card `Wait_agent({...})` | the core wait for the agent's next input: an agent message, a completion notice or user steering | up to 1 h (`timeout_ms` 10 s…1 h) | WAIT | `Ctrl+B` on the waiting card (core patch `patch-dsh-agent-wait-park.mjs`, the shared `dsh.job-wait-park` ticket), or any new input; the result carries `parked: true` and a note, and its call id is not a job — the note never sends the model to `job_output` |
+| `bash-foreground` | terminal card `❯ command` | the foreground call waits on its process (`waitOnJob`) | as long as the command runs | PROC | `Ctrl+B` (core patch `patch-dsh-tool-park.mjs`), or a steer; a park names the command, the job and the next read |
+| `delegate-wait` | delegation card (`delegate`, `delegate_fork`) | the call awaits the child's result inside the delegation plugin; the child holds a delegation slot meanwhile | up to 15 min (`delegateTimeoutMs`) | TREE | automatic (settings `dsh-tui.autoBackground`, on by default); `Ctrl+B` as the manual fallback (plugin seam `dsh.delegate-park`), also while the call is still queued for a slot; the handoff note names the task and the cause (the key or the deadline) |
+| `heavy-slot` | terminal card | the slot queue waits for the machine to calm down, then the run | up to 9 min of queue | PROC+QUEUE | `Ctrl+B` after it started, or a steer; the right path is `run_in_background` |
+| `workflow` | workflow card with phases | waits for every subagent of the batch; the run keeps going after the call returns | minutes | TREE | automatic (settings `dsh-tui.autoBackground`, on by default); `Ctrl+B` as the manual fallback (core patch `patch-dsh-workflow-steer.mjs`, symbol `dsh.workflow-park`); the core text already names the run, its job and the next read |
 | `job_kill` | read card | `stopping` until the producer actually stops | seconds | SHORT | — |
 | `ask_user_question` | question dialog | waits for a human; `pending` is not a skip | unbounded | HUMAN | answer / Esc |
-| `mcp-long-call` | tool card (`gemini_ask`, `session_prompt`, deploys) | network wait bounded by the configured deadline | 60–180 s | NET | ⌘B / Ctrl+B through the generic seat (core patch `patch-dsh-any-tool-park.mjs`): the call returns an ack and keeps running as a `tool` job; otherwise the deadline |
-| `slow-sync-call` | any tool card that is not a wait (`list_agents`, `web_fetch`, a wide `grep`) | the call has no producer: the tool itself runs to its end, and the turn waits for it | seconds to minutes | SYNC | ⌘B / Ctrl+B through the generic seat (core patch `patch-dsh-any-tool-park.mjs`, symbol `dsh.any-call-park`): the call answers an ack that names the tool and the job, keeps running as a `tool` job, and its result is read with `job_output`; the ack forbids re-running the call. Interactive, lifecycle and control tools are refused |
+| `mcp-long-call` | tool card (`gemini_ask`, `session_prompt`, deploys) | network wait bounded by the configured deadline | 60–180 s | NET | `Ctrl+B` through the generic seat (core patch `patch-dsh-any-tool-park.mjs`): the call returns an ack and keeps running as a `tool` job; otherwise the deadline |
+| `slow-sync-call` | any tool card that is not a wait (`list_agents`, `web_fetch`, a wide `grep`) | the call has no producer: the tool itself runs to its end, and the turn waits for it | seconds to minutes | SYNC | `Ctrl+B` through the generic seat (core patch `patch-dsh-any-tool-park.mjs`, symbol `dsh.any-call-park`): the call answers an ack that names the tool and the job, keeps running as a `tool` job, and its result is read with `job_output`; the ack forbids re-running the call. Interactive, lifecycle and control tools are refused |
 
 ## What the model reads after a park
 
@@ -39,7 +43,7 @@ the hook lets it through.
 
 ## Who ends a wait, by class
 
-The TREE class is the one that used to hold the turn until a human found ⌘B: a delegated child
+The TREE class is the one that used to hold the turn until a human found `Ctrl+B`: a delegated child
 or a workflow batch keeps working while the call waits for it, and nothing in the tool moves the
 turn on. Settings `dsh-tui.autoBackground` (on by default) now asks the same park seam the key
 asks, by kind — `parkDelegation` / `parkWorkflow`, never a shell wait — so the turn continues and

@@ -28,7 +28,7 @@ the issue tracker remain upstream's. What this fork adds is listed under
 
 ## This fork
 
-- **Park key.** `Ctrl+B` / `⌘B` releases a waiting foreground call — a running
+- **Park key.** `Ctrl+B` releases a waiting foreground call — a running
   command (it becomes a background job), `job_output(wait: true)`, a
   `wait_agent` wait, a delegation, a foreground workflow — and the turn moves
   on. A slow call that is not a wait of its own (a roster over a big agent tree,
@@ -37,7 +37,9 @@ the issue tracker remain upstream's. What this fork adds is listed under
   the model the operation, its kind and the next step; a `wait_agent` wait is
   not a job, so its note sends the model back to `wait_agent`, never to
   `job_output`. With nothing waiting the key does nothing: the side panel has its
-  own combo.
+  own combo. The matcher accepts `⌘B` as a macOS alias of the same chord, but a
+  terminal delivers it only when the terminal is bound to send it — Ghostty's
+  default keeps Command chords for itself, so press `Ctrl+B` there.
 - **Side panel key.** `⌘/` (`Ctrl+/` off macOS) runs the smart three-state
   toggle — closed → open and focus the panel → focus back to the chat → closed;
   `/panel` and a tab click open it without any key.
@@ -396,8 +398,8 @@ limits in source order.
 
 **Keys.** `Enter` send · `Tab` complete · `Ctrl+Enter` send without stopping the
 turn · `Alt+Up` recall the last message · `Esc` close local layers before
-interrupting · double-`Esc` rewind on empty idle input · `Ctrl+B` / `⌘B` park a
-waiting call · `⌘/` side panel · `Ctrl+O` details · `Ctrl+R` history · `Ctrl+V` paste ·
+interrupting · double-`Esc` rewind on empty idle input · `Ctrl+B` park a waiting
+call · `⌘/` side panel · `Ctrl+O` details · `Ctrl+R` history · `Ctrl+V` paste ·
 `Ctrl+Shift+E` fullscreen draft editor · `?` shortcuts · `←` session manager.
 
 **Mouse (fullscreen).** Drag to select and copy, double or triple click a word or
