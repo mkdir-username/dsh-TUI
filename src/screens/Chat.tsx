@@ -66,6 +66,8 @@ import { InputEvent } from '../ink/events/input-event.js'
 import type { DOMElement } from '../ink/dom.js'
 import { useSearchHighlight } from '../ink/hooks/use-search-highlight.js'
 import { ChatTitle } from '../components/ChatTitle.js'
+import { useTerminalTitleText } from '../components/useTerminalTitleText.js'
+import { isDelegationCall, isWorkflowCall } from '../components/messages/toolWait.js'
 import { useTerminalFocus } from '../ink/hooks/use-terminal-focus.js'
 import { useProgramStatus, type ProgramBlockedPrompt } from '../ink/hooks/use-program-status.js'
 import { supportsProgramStatus } from '../ink/termio/osc7501.js'
@@ -1766,8 +1768,8 @@ export function Chat({
         if (row === undefined || row.kind !== 'tool' || row.tool === undefined) continue
         if (row.tool.status !== 'running') continue
         const name = row.tool.name
-        if (name === 'delegate' || name === 'delegate_fork') { park = control.parkDelegation; break }
-        if (name === 'workflow') { park = control.parkWorkflow; break }
+        if (isDelegationCall(name)) { park = control.parkDelegation; break }
+        if (isWorkflowCall(name)) { park = control.parkWorkflow; break }
       }
       if (park === undefined) return
       const parked = park.call(control)
@@ -2567,6 +2569,10 @@ export function Chat({
     blocked: programStatusBlocked,
     enabled: programStatusEnabled,
   })
+  // The tab title: the state glyph leads the session title (see
+  // `useTerminalTitleText`). Computed here rather than in the leaf, because the
+  // turn latch must survive the scene switches that remount the leaf.
+  const terminalTitle = useTerminalTitleText(channel)
 
   const handleWorkspaceResult = (result: TuiWorkspaceCommandResult): void => {
     workspaceFlowAbortRef.current = null
@@ -6570,10 +6576,10 @@ export function Chat({
           {overlay.kind === 'search' && <TranscriptSearch query={searchQuery} cursorOffset={searchCursor} count={searchCount} current={searchCurrent} />}
     </>
   )
-  // Every scene retains the title, while its frame state stays in a null leaf.
+  // Every scene retains the title, while the write itself stays in a null leaf.
   const withTitle = (content: React.ReactNode): React.ReactNode => (
     <RevealScopeContext.Provider value={revealScope}>
-      <ChatTitle title={channel.sessionTitle} working={channel.working} focused={terminalFocused} />
+      <ChatTitle title={terminalTitle} />
       {content}
     </RevealScopeContext.Provider>
   )

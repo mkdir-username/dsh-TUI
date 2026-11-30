@@ -603,6 +603,24 @@ An empty session shows the whale logo area at the top (scrolls away with the con
 - Expand: **click the line** (tool card: click the card) to unfold, click again to fold; keyboard `Ctrl+O`.
 - Thinking lines don't fold.
 
+**Terminal tab title**
+
+The tab/window title this app sets (OSC 0; `process.title` on Windows) leads with one
+glyph, then the session title — no spinner, no animation, nothing that changes per frame:
+
+- `🐋` — **neutral**: nothing has been asked of this tab yet. A fresh session, `/new`, and a
+  session opened by resume all start here; a resumed session's past turns are not work this
+  tab did, so they never read as finished work.
+- `🔄` — **working**: a turn is running.
+- `⌛` — **waiting on a child**: the running call holds the turn on a delegation, a workflow,
+  `wait_agent`, or a blocking `job_output`, or the turn has ended while background jobs or
+  subagents still run and will report back to this session.
+- `✅` — **at rest**: this tab ran a turn, nothing is running, and nothing is owed to it.
+
+A prompt waiting for your approval or answer leaves the turn running, so the tab keeps `🔄`
+while it is parked on you. An untitled session shows the bare glyph. On Windows, jump-back
+(`jumpBack`) appends its pane marker after the session title (see §5.3).
+
 ### 5.2 Bottom status bar (three rows under the input)
 
 **Row 1 — context segment bar** (`/settings → statusBar.contextBar`, default on)

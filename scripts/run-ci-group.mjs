@@ -1728,6 +1728,10 @@ const GROUPS = {
 // btw 面板：侧栏（空态、Markdown、Enter 提交/Esc 保草稿/Tab 切焦点/n 新话题/s 发到聊天）、
 // 未读 badge、28/40 列；真实 Chat 的 /btw 在面板启用时进侧栏，未启用时用浮层（Esc 中止）。
     ["verify-btw-panel", ['node', '--import', 'tsx/esm', 'scripts/verify-btw-panel.tsx']],
+// Terminal tab title: one state glyph per session state (neutral / working /
+// waiting on children / at rest), the title text, the child-wait scan and the
+// shared turn latch that keeps a resumed tab neutral. Pure functions only.
+    ["verify-terminal-title", ['node', '--import', 'tsx/esm', 'scripts/verify-terminal-title.ts']],
   ],
   'flaky-observation': [
 // resize 时间稳定性（借鉴 Codex 的 resize 漂移维度）：落定后不得

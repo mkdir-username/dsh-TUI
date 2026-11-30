@@ -1,4 +1,12 @@
-/** #1207: animation frames must not revisit a settled long transcript.
+/**
+ * #1207: animation frames must not revisit a settled long transcript.
+ *
+ * The terminal tab title is no longer an animated prefix: it is one state glyph
+ * per session state (`working` / `waiting` on children / `at-rest` / `neutral`),
+ * written when that state changes and never on a frame. Both halves are
+ * asserted here: a settled title stays quiet for the whole measured window, and
+ * the transcript is untouched by the state transitions that do rewrite it.
+ *
  * Mounts real Chat, MiniWake and session rows in the terminal renderer.
  * Run: node --import tsx/esm scripts/verify-animation-ownership.tsx */
 import assert from 'node:assert/strict'
@@ -94,6 +102,9 @@ try {
     whaleIdle: false, activeToolCount: 0, turnStart: Date.now(), lastUserText: '',
     pending: [], commandList: [], notifications: [], mode: { plan: false },
     statusBar: { trajectory: false, activity: false },
+    // The tab title's waiting state reads the live rosters; empty here, filled
+    // by the state-transition block below.
+    backgroundJobs: [] as { id: string; kind: string; label: string; status: string; startedAt: number; outputLines: never[] }[],
     subscribe(fn: () => void) { listeners.add(fn); return () => listeners.delete(fn) },
     submit() {}, cancel() {}, clear() {}, notify() {}, listModels: async () => [],
     listSessions: async () => [], setResumeTarget() {}, loadOlder() {}, mcpStatus: () => [],
@@ -105,6 +116,8 @@ try {
   )
   try {
     assert(await settled(() => screen.screen().includes('history-3999')), screen.screen())
+    // The turn is live and nothing holds it: the tab leads with the working glyph.
+    check('a running turn shows the working glyph', screen.titles.some(title => title.includes('🔄 animation-ownership')), String(screen.titles.length))
     for (const trajectory of [false, true]) {
       channel.statusBar.trajectory = trajectory
       update()
@@ -119,9 +132,12 @@ try {
       await sleep(10_000)
       const used = process.cpuUsage(cpu)
       const titles = screen.titles.filter(title => title.includes('animation-ownership'))
+      // Windows samples `process.title` on a timer, so the same string repeats;
+      // elsewhere only a real OSC 0 write lands in the list.
+      const titleWrites = process.platform === 'win32' ? new Set(titles).size : screen.titles.length
       check(`4000 rows, trajectory=${trajectory}: no Chat snapshot reads`, chatReads === 0, String(chatReads))
       check(`4000 rows, trajectory=${trajectory}: no transcript reads`, transcriptReads === 0, String(transcriptReads))
-      check(`4000 rows, trajectory=${trajectory}: title animation continues`, new Set(titles).size >= 2)
+      check(`4000 rows, trajectory=${trajectory}: a settled title is written once, never per frame`, titleWrites <= 1, String(titleWrites))
       console.log(`SAMPLE trajectory=${trajectory} cpu_us=${used.user + used.system} writes=${screen.writes.length}`)
     }
     rows.at(-1)!.text = 'streamed-tail'
@@ -131,18 +147,27 @@ try {
     check('composer still accepts input', await settled(() => screen.screen().includes('draft-kept')))
     console.log('RENDER\n' + screen.screen())
     screen.input.write('\x1b[O')
-    // 固定窗:pacing Flush the focus transition before observing the paused title.
+    // 固定窗:pacing Flush the focus transition before observing the title.
     await sleep(200)
     screen.titles.length = 0
-    // 固定窗:探针 A blurred title must stay still for longer than its 960ms period.
+    // 固定窗:探针 Focus is no state change: the title must not be rewritten,
+    // blurred or focused (it used to stop and resume a spinner here).
     await sleep(1100)
-    check('blur pauses the terminal-title animation', process.platform === 'win32'
-      ? new Set(screen.titles).size === 1 : screen.titles.length === 0)
+    check('focus changes never rewrite the title', process.platform === 'win32'
+      ? new Set(screen.titles).size <= 1 : screen.titles.length === 0)
     screen.input.write('\x1b[I')
+    // A turn that ends with nothing outstanding is at rest.
     channel.working = false
     channel.status = 'idle'
     update()
-    check('idle restores the static terminal title', await settled(() => screen.titles.some(title => title.includes('✦ 🐋 animation-ownership'))))
+    check('a settled session shows the at-rest glyph', await settled(() => screen.titles.some(title => title.includes('✅ animation-ownership'))))
+    // Children outliving the turn keep the tab waiting until they settle.
+    channel.backgroundJobs.push({ id: 'job-1', kind: 'shell', label: 'sleep 300', status: 'running', startedAt: Date.now(), outputLines: [] })
+    update()
+    check('a live background job keeps the tab waiting', await settled(() => screen.titles.some(title => title.includes('⌛ animation-ownership'))))
+    channel.backgroundJobs[0]!.status = 'completed'
+    update()
+    check('the last child settling returns the tab to rest', await settled(() => screen.titles.some(title => title.includes('✅ animation-ownership'))))
   } finally { await screen.close() }
 
   // Isolate the mounted decorations to prove that hiding, idling or blurring

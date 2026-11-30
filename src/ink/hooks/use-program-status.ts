@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef } from 'react'
+import { createTurnLatch, foldTurnLatch, type TurnLatch } from '../../channel/turn-latch.js'
 import { TerminalWriteContext } from '../useTerminalNotification.js'
 import {
   programStatus,
@@ -89,20 +90,13 @@ export function useProgramStatus(input: ProgramStatusInput): void {
   const writeRaw = useContext(TerminalWriteContext)
   // An unchanged render writes nothing; a new live end still gets a report.
   const lastReportRef = useRef<{ sequence: string; liveTurnEnds: number } | undefined>(undefined)
-  // Whether a turn was observed running since the current session was adopted,
-  // tagged with the session it belongs to. A projected outcome is PERSISTED
-  // state: a resumed session can still carry its previous turn's outcome, and
-  // reporting that as a fresh `done` would claim work the user has not seen.
-  // Terminal states therefore need evidence of a live turn. The tag matters
-  // because switching sessions in one process does
-  // not remount this tree, and the switch replays the target session's own
-  // history — re-populating the outcome from its last turn.end. A latch left
-  // over from the previous session would report that as a brand-new `done`.
-  const latchRef = useRef<{ sessionId: string; generation: number; sawWorking: boolean }>({
-    sessionId: input.channel.sessionId,
-    generation: input.channel.agentBindingGeneration,
-    sawWorking: false,
-  })
+  // Whether a turn was observed running since the current session was adopted.
+  // A projected outcome is PERSISTED state: a resumed session can still carry
+  // its previous turn's outcome, and reporting that as a fresh `done` would
+  // claim work the user has not seen. Terminal states therefore need evidence
+  // of a live turn; the shared latch keeps that rule in one place (the tab
+  // title reads the same answer).
+  const latchRef = useRef<TurnLatch>(createTurnLatch(input.channel.sessionId, input.channel.agentBindingGeneration))
 
   const { channel, blocked, enabled } = input
   const { status, working, turnOutcome, liveTurnEnds, agentBindingGeneration, sessionTitle, sessionId } = channel
@@ -112,19 +106,15 @@ export function useProgramStatus(input: ProgramStatusInput): void {
 
     // Adopting a different session starts a fresh latch; the projected
     // outcome now describes that session's past, not work observed in this one.
-    if (latchRef.current.sessionId !== sessionId || latchRef.current.generation !== agentBindingGeneration) {
-      latchRef.current = { sessionId, generation: agentBindingGeneration, sawWorking: false }
-      lastReportRef.current = undefined
-    }
-    // A synchronous start/end batch or a resumed running turn may finish
-    // before `working=true` renders; live ends still differ from history.
-    if (working || liveTurnEnds > 0) latchRef.current.sawWorking = true
+    const folded = foldTurnLatch(latchRef.current, { sessionId, generation: agentBindingGeneration, working, liveTurnEnds })
+    latchRef.current = folded.latch
+    if (folded.reset) lastReportRef.current = undefined
 
     const derive = (): { state: ProgramState; kind?: ProgramBlockedKind; msg?: string } => {
       if (blocked !== null) return { state: 'blocked', kind: blocked.kind, msg: blocked.message }
       // Current backend activity does not authorize a historical outcome.
       if (working || status === 'running') return { state: 'working' }
-      if (!latchRef.current.sawWorking) return { state: 'idle' }
+      if (!folded.latch.sawTurn) return { state: 'idle' }
       switch (turnOutcome) {
         case 'error':
           return { state: 'error' }

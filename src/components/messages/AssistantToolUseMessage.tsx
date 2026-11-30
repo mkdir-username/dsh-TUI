@@ -32,6 +32,7 @@ import { isPatchDiff, parseFilePatch, patchHeader, type ToolPatchDiff } from '..
 import { useTheme } from '../design-system/ThemeProvider.js'
 import { isMinimalUiMode } from '../../minimalUiMode.js'
 import { presentCardSurface } from './presentCardBackground.js'
+import { isAgentWaitCall, isDelegationCall, isJobOutputWait, isWorkflowCall } from './toolWait.js'
 
 type Props = {
   tool: ToolRow
@@ -265,43 +266,6 @@ type BodyLine = {
 }
 
 /** The collapsed text body keeps three lines. */
-/** A `job_output` call whose args ask for a blocking wait: the card is a wait,
- *  not work, so the background key applies to it exactly as it does to a
- *  running command. Local on purpose — the UI layer may import only types from
- *  the adapter (verify:boundary), and the predicate reads nothing but the row. */
-function isJobOutputWait(name: string | undefined, argsJson: string | undefined): boolean {
-  if (name !== 'job_output' || argsJson === undefined) return false
-  try {
-    const args = JSON.parse(argsJson) as { wait?: unknown }
-    return args.wait === true
-  } catch {
-    return false
-  }
-}
-
-/** A delegation call is a wait too: the child runs in the plugin, not inside
- *  the call, and the background key parks it exactly like a foreground
- *  command. Name-based because the row carries nothing else the UI may trust —
- *  the delegation plugin owns the tool and its arguments. */
-function isDelegationCall(name: string | undefined): boolean {
-  return name === 'delegate' || name === 'delegate_fork'
-}
-
-/** A workflow is the same kind of wait: the run holds the call while the batch
- *  fans out, and the background key hands it to jobs exactly like a foreground
- *  command. Name-based for the same reason as the delegation call. */
-function isWorkflowCall(name: string | undefined): boolean {
-  return name === 'workflow'
-}
-
-/** The core's `wait_agent` call is a wait as well: it holds the turn until the
- *  next input, a completion or its timeout, and the patched wait publishes into
- *  the same `dsh.job-wait-park` rendezvous, so the same key releases it.
- *  Name-based like the other wait cards. */
-function isAgentWaitCall(name: string | undefined): boolean {
-  return name === 'wait_agent'
-}
-
 const TEXT_BODY_MAX_LINES = 3
 /** Diff bodies cap at the upstream chat row's 8 (dsh-client-ui-tool's
  *  CHAT_DIFF_MAX_LINES) — denser information than log output. */

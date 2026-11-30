@@ -117,6 +117,8 @@ dsh-tui
 | `Esc` (working + pending) | interrupt the turn and re-send the pending message now |
 | `/btw …` while working | Enter runs it directly (side question never interrupts the main turn) |
 
+A steer is not queued behind a foreground call. Once the message is accepted into the agent's inbox, the channel asks the same park seam the background key asks — the oldest `job_output` wait first, then the oldest foreground shell call, delegation, workflow or generic running call — and shows `Moved to the background: …`. The call returns an ack, its work keeps running as a background job, and the steer lands at the immediately following step boundary. The ack tells the model that the user ended the wait, not a timeout, and names the next read (`job_output` for a job; the later message for a delegation or a wait). The park runs after the inbox accepts the message, never before: releasing the wait first would let the turn cross the boundary without the message. Approvals and questions wait on the human and are never released.
+
 An interrupt ends the turn and everything attached to it: the in-flight Stop hooks stop, and a hook verdict, a finished background job, a goal round or a subagent settlement stays queued until your next message. Background jobs keep running — only their wake is held — and the next turn opens with a note that the previous one was cancelled.
 
 While a turn is running, the `/` overlay groups commands by their impact on the current conversation: the harmless ones stay on top in their normal style, while commands that are gated, interrupt or replace the conversation, or steer into it sink to the bottom in the theme's grey (`subtle`), with no extra header row. The grey region never blocks use — the gate still gates and the steer still steers. Only two kinds of input steer into the running turn: text that is not a command, and a **direct skill gesture** (`/skill-name …`), which the overlay groups as steering as well.
@@ -388,7 +390,7 @@ The command menu = built-in commands (aliases included) + DSH registry commands 
 | `/init` | none | create `AGENTS.md` in the working directory (created / exists / failed) |
 | `/agents` | none | subagent list for this session |
 | `/team` | `status` (default) \| `on` \| `off [force]` | Agent Teams: `/team` (or `/team status`) reports the session's saved selection, the service and this session's subagents; `/team on` / `/team off` save the Team selection for this root session and its whole subagent tree (it survives restarts). Switching off neither stops subagents nor deletes tasks; while subagents are still running, `off` asks first — confirm with `/team off force`. On an older host (`0.2.2-rc.1` and earlier) the switch stays `/plugin enable\|disable @deepseek-ai/dsh-experimental-agent-team-profile`, and `/team` only reports plus points there |
-| `/jobs` | none | background-task panel: status/runtime/exit-code tracking, `↑/↓` select, `k` stop; while open, `Esc` **closes only the panel** and won't interrupt the turn (close the panel first, then `Ctrl+C`) |
+| `/jobs` | none | background operations panel: every row is titled by what its command does (the registry handle sits in the focused row's `job id`), with status/runtime/exit-code tracking, `↑/↓` select, `k` stop; while open, `Esc` **closes only the panel** and won't interrupt the turn (close the panel first, then `Ctrl+C`) |
 | `/settings` | none | open the plugin settings editor (namespace read/edit) |
 | `/setup` | none | re-run the first-run guide (accounts & models / language+theme / model+workspace / shortcuts) — same screen as the very first launch |
 | `/help` | none | shortcut + command help menu (`?` entry) |
@@ -455,7 +457,7 @@ dsh-TUI ships no generic skills; `/skills` browses skills DSH discovers, and a d
 | New | `/new` | no confirmation — the old session is persisted, always reachable via `/resume`; also clears the resume marker |
 | Resume | `/resume` (same as `/home` `/agentview` `/bg` and `⌸` at the input line start) | the three-in-one **session manager**: `←/→` switch column, type to filter, `Enter` enter, `Ctrl+N` new, `Ctrl+X` stop background session, `★`/`☆` pin. Switching just parks the session, the turn keeps running; a session taken by another terminal shows red and can't be entered (see §2.7) |
 | Rename | `/rename <标题>` | rename immediately and persist (writes a session/title event, readable back in the session manager) |
-| Compact | `/compact` | trigger DSH compaction manually; **rejected mid-turn**; unavailable under minimal preset; the compaction point renders as a Divider summary row |
+| Compact | `/compact` | trigger DSH compaction manually; **queued mid-turn** (waits for the turn, and the controller's next-step remark is held for the plan); unavailable under minimal preset; the compaction point renders as a Divider summary row |
 | Export | `/export` | export Markdown from the full session log (thinking and tool-call sections), file `dsh-tui-export-<时间戳>.md` in the session's opening project cwd (an Agent `cd` does not move it) |
 | Clear | `/clear` | clears the view only, never the session log |
 | Stop | session manager `Ctrl+X` | stop the **background** session under the cursor; the session the current terminal is using can't be stopped (exit the whole TUI with `/exit` or double-press `Ctrl+C`) |
@@ -481,7 +483,7 @@ repository README).
 ### 4.3 Message delivery semantics (while the model is working)
 
 Keys are in §2.1:
-- `Enter` = a known `/` command (with or without arguments) runs as a command (its own gate decides while a turn is running); anything else **steers** (inject a next-step boundary, no interrupt)
+- `Enter` = a known `/` command (with or without arguments) runs as a command (its own gate decides while a turn is running); anything else **steers** (inject a next-step boundary, no interrupt) and releases the foreground wait the message would otherwise queue behind
 - `Tab` = **follow-up** (queue after the turn)
 - `Ctrl+Enter` = **interrupt** (interrupt and send)
 - `Alt+Up` bring the last unhandled message back
@@ -489,17 +491,31 @@ Keys are in §2.1:
 - `Esc` (with pending) interrupt and re-send
 - `/btw …` side question never interrupts the main turn
 
-### 4.4 Side question /btw
+### 4.4 Inbound events
+
+Every message the harness supplies besides your own prompt gets its own line: a
+finished delegation (`⚡ subagent-settled · Background subagent 7f finished`), a
+settled background job (`⚡ tool-jobs · bash-1 completed`), a peer agent's message
+(`⚡ agent-message`), or a context rebuild
+(`⚡ skill-catalog · 29.8K chars`, header only — the prompt itself is not drawn).
+A settlement, a relay and any producer without a known form carry their text
+under the header; the click folds or unfolds the body. A hook's own reminder — a
+stop-hook refusal, a memory brief, the statusline goal line — gets the same row
+under the `⚡ hook` header, while the controller verdict keeps its own `⚖` row and
+its rating click. The rows are derived from
+the session log, so a resumed session shows the events it received too.
+
+### 4.5 Side question /btw
 
 `/btw <问题>`: one no-tool, single-turn answer reusing the current context,
 **not written to history, no token counted**.
 Panel `↑/↓` scroll · `c` copy · `Esc` close; in the sidebar panel's follow-up input, `Ctrl+V`/`Alt+V` pastes at the caret.
 
-### 4.5 Trace scene (Ctrl+T / /trace)
+### 4.6 Trace scene (Ctrl+T / /trace)
 
 Full-screen view of the whole session timeline (doesn't pollute scrollback); keys are in §2.7.
 
-### 4.6 Model switching and presets
+### 4.7 Model switching and presets
 
 Switching within a session requires DSH `0.1.2-alpha.3` or later; older versions prompt an upgrade so subagents cannot keep using the previous model. Parked sessions retain their selection.
 
@@ -517,7 +533,7 @@ Switching within a session requires DSH `0.1.2-alpha.3` or later; older versions
 - Third-party permission presets follow in registry order at the end.
 - **After approving a plan or `/plan off`, sandbox and approval policy return to the pre-plan state**.
 
-### 4.7 Questionnaires and approvals
+### 4.8 Questionnaires and approvals
 
 Keys are in §2.7. Key points:
 - Questionnaire **last line is a free-input line** (typing submits together with the option label).
@@ -528,7 +544,7 @@ Keys are in §2.7. Key points:
 - A pending question follows the Notifications switch the same way (title “dsh-TUI · Waiting for your answer”; the body carries the first question's header and question while the options stay in the panel; see `taskNotifications` in §5.3). Local wizard and sign-in questionnaires announce the same way; a subagent's question stays in the panel in this release; the 0.2.2 approval-intent asks are announced the same way. With `jumpBack` on, clicking that notification returns to the pane; a native toast still queued is cancelled if the switch turns off, the session changes, or the question is answered first.
 - A plan review follows the Notifications switch too (title “dsh-TUI · Plan review”; the body carries the question header and question, never the plan or its options; see `taskNotifications` in §5.3). It is the one notice that does not yield: the external notifier maps approvals and ordinary questions to its own notification but not a plan review, so yielding would leave only its generic idle notice, which never says a plan review is waiting. With `jumpBack` on, clicking that notification returns to the pane; a native toast still queued is cancelled if the switch turns off, the session changes, or the plan review is resolved first.
 
-### 4.8 Skills / registry / Goals-Todos
+### 4.9 Skills / registry / Goals-Todos
 
 - `/skills` browses the skill catalog; a direct-call skill joins the command menu as `/name` (dsh-TUI ships no generic skills).
 - `/plan` `/goal` `/feedback` `/permission` come from the DSH registry, merged into the `/` menu.
@@ -538,7 +554,7 @@ Keys are in §2.7. Key points:
   full status (objective, phase, rounds or budget, available commands) as a `/plugins`-shaped transcript block — inline mode has
   no pointer, so a long objective is read from that block.
 
-### 4.9 MCP / Workspace / other
+### 4.10 MCP / Workspace / other
 
 - `/mcp`: lists `mcp__服务器__工具` grouped by server;
   shows a `cordis.patch.yml` snippet when unconfigured.
@@ -587,6 +603,24 @@ An empty session shows the whale logo area at the top (scrolls away with the con
 - Expand: **click the line** (tool card: click the card) to unfold, click again to fold; keyboard `Ctrl+O`.
 - Thinking lines don't fold.
 
+**Terminal tab title**
+
+The tab/window title this app sets (OSC 0; `process.title` on Windows) leads with one
+glyph, then the session title — no spinner, no animation, nothing that changes per frame:
+
+- `🐋` — **neutral**: nothing has been asked of this tab yet. A fresh session, `/new`, and a
+  session opened by resume all start here; a resumed session's past turns are not work this
+  tab did, so they never read as finished work.
+- `🔄` — **working**: a turn is running.
+- `⌛` — **waiting on a child**: the running call holds the turn on a delegation, a workflow,
+  `wait_agent`, or a blocking `job_output`, or the turn has ended while background jobs or
+  subagents still run and will report back to this session.
+- `✅` — **at rest**: this tab ran a turn, nothing is running, and nothing is owed to it.
+
+A prompt waiting for your approval or answer leaves the turn running, so the tab keeps `🔄`
+while it is parked on you. An untitled session shows the bare glyph. On Windows, jump-back
+(`jumpBack`) appends its pane marker after the session title (see §5.3).
+
 ### 5.2 Bottom status bar (three rows under the input)
 
 **Row 1 — context segment bar** (`/settings → statusBar.contextBar`, default on)
@@ -621,6 +655,12 @@ An empty session shows the whale logo area at the top (scrolls away with the con
   each agent's model × peak/idle × cache components; hover splits main ¥ / subagent ¥ / unpriced N tok;
   unofficial or unlisted models show tokens only and are marked unpriced;
   **the platform bill is authoritative**)
+- **Live children** are situational state, not chrome, so no preference switch hides them: `● N` counts
+  running/stopping background jobs, `◆ N` counts live subagents (every depth, foreground or background).
+  Both appear only above zero and, once the oldest entry is past a minute, carry its age (`◆ 2 4m12s`) —
+  the count alone cannot tell a fresh delegation from an eight-minute wait. Width pressure shrinks the
+  metered fields first, never these chips. Hover either chip for its own roster: jobs as
+  `operation (elapsed)`, subagents as `name running (elapsed)` with `↳` on nested rows.
 - right group: git branch (**follows the workspace HEAD** — a checkout elsewhere reaches it within about a second, and a detached HEAD clears it) → working directory (compact mode shows the project name until the session moves, then `project›relative` for an in-project move and `project→path` for a move outside) → session title → short session ID (`#` + first 8 chars, for `--resume`)
 - `statusBar.compact` merges the two sides into one row.
 - **Plugin footer fields**: plugins may contribute fields via `ctx.tuiStatus.setField` (three slots: left group's tail / right group's head / right group's tail, with optional hover detail and fullscreen click); `statusBar.pluginFields` (default on) hides every plugin field at once without uninstalling anything.
@@ -663,7 +703,7 @@ Common items below, full list on the /settings screen. Most topics (**Appearance
 | jobGroupFold | consecutive background-job cards: auto (default — runs of 2+ group, a settled run of 3+ folds into its summary line) / always (any run of 2+ folds right away, live jobs included) / never (never folds on its own, every card stays). The group header summarizes status and total time; click it or press Ctrl+O to expand |
 | effortDefault | default reasoning effort: Auto plus the current backend/model’s declared tiers (including custom IDs). Saved unsupported values remain readable; only Auto is selectable while loading or unavailable |
 | smoothStreaming | smooth streaming output (default on): replies/thinking/tool-card text reveal at ~30fps; replay/history always direct |
-| autoBackground | auto-background child runs (default on): a waiting `delegate`/`delegate_fork` call or a foreground `workflow` run is moved to the background without the background key — the turn keeps going, the child or batch keeps running, and the handoff (or the workflow's job id) arrives afterwards. Off leaves `Ctrl+B`/`⌘B` as the only exit |
+| autoBackground | auto-background child runs (default on): a waiting `delegate`/`delegate_fork` call or a foreground `workflow` run is moved to the background without the background key — the turn keeps going, the child or batch keeps running, and the handoff (or the workflow's job id) arrives afterwards. The returned handoff says what was moved and why, so the model waits for the message instead of asking again. Off leaves `Ctrl+B`/`⌘B` as the only exit |
 | toolBackground | tool-card background emphasis: none / subtle / strong; also applies when expanded. A `present` delivery card always keeps its own face — warm when None, violet when Subtle/Strong — except in the Minimal UI |
 | taskNotifications | Notifications (default “When unfocused”): one switch for the task-completion, tool-approval, waiting-question and plan-review system notifications. Completions are titled “dsh-TUI · Task complete” with the latest reply as a one-line plain-text preview; approvals are titled “dsh-TUI · Approval needed” and carry the session name, the tool name and the host-provided reason (normalized and length-capped; the model's own justification can appear verbatim, and the tool call's arguments are never read); questions are titled “dsh-TUI · Waiting for your answer” and carry only the first question's header and question, never the options or detail (every questionnaire — including local wizard and sign-in prompts — uses the same notice; the 0.2.2 approval-intent asks do too; a subagent's question stays in the panel in this release); plan reviews are titled “dsh-TUI · Plan review” and carry the question header and question, never the plan, and are the one notice that never yields. A native toast still queued is dropped when the switch turns off, the session changes, or the approval, question or plan review is resolved. Every approval notifies, and only the current session’s does (background sessions and subagents stay quiet). Delivery follows `notificationMethod`; a native toast that cannot be delivered falls back to the bell, and an enabled, active external DSH notification plugin makes dsh-TUI yield for completions, approvals and questions, while a plan review never yields. Applies immediately |
 | turnUsageRow | Turn-usage row (default off): show a per-turn summary of tokens, cache, duration and retries; `/tokens`, `/status` and the footer token hover are unaffected |
@@ -781,7 +821,7 @@ When dsh exits unexpectedly, safe mode gives a **read-only** environment diagnos
 11. Context pressure ≥80% turns amber, ≥95% red — time to `/compact` (unavailable under minimal preset).
 12. Session manager (`/resume`, `/home`, `/agentview`, `/bg`, or `⌸` at the input line start):
     type to filter, `★` pin, `Ctrl+X` stop a background session; switching just parks it.
-13. Mid-turn, `/compact` and `/model` are rejected — `Ctrl+C` first or wait for the turn to end. `/restart` is not gated: it interrupts the running turn (queued input comes back held with its images, not sent automatically) and restarts; if Esc or `Ctrl+C` cannot stop a turn (a tool ignoring the interrupt) the process exits after ~5 s and prints the command that resumes this session — run it to get back in.
+13. Mid-turn, `/model` is rejected — `Ctrl+C` first or wait for the turn to end; `/compact` queues instead, runs when the turn ends, and keeps the Stop controller's next-step remark for the plan (delivered only after the compaction). `/restart` is not gated: it interrupts the running turn (queued input comes back held with its images, not sent automatically) and restarts; if Esc or `Ctrl+C` cannot stop a turn (a tool ignoring the interrupt) the process exits after ~5 s and prints the command that resumes this session — run it to get back in.
 14. `/model` switches subsequent requests in the same session (ID and history kept); the choice is saved as the default for new sessions, while a resumed session keeps its last recorded request route.
 
 **Ask the manual**

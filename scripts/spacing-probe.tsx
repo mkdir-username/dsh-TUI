@@ -227,9 +227,19 @@ check(
   '⚓ 思考 · 12s (ctrl+o expand)',
 )
 
-// 7. Terminal tab title carries the ✦ prefix + DeepSeek whale (win32 path
-//    writes process.title).
-check('title whale prefix', process.title.includes('✦') && process.title.includes('🐋'), process.title)
+// 7. Terminal tab title leads with the state glyph, then the session title.
+//    This probe's channel has no live turn in this process (working=false,
+//    status=idle), so the tab opens in the neutral state: the DeepSeek whale
+//    and nothing else in front of the title. win32 writes process.title, every
+//    other host writes OSC 0.
+const titleWrites = process.platform === 'win32'
+  ? [process.title]
+  : output.split('\x1b]0;').slice(1).map(part => /^[^\x07\x1b]*/.exec(part)?.[0] ?? '')
+check(
+  'title carries the neutral prefix',
+  titleWrites.some(title => title.includes('🐋 probe')),
+  titleWrites.join(' | '),
+)
 
 // 7b. Header splash: pixel whale (half-block glyphs over the DeepSeek-blue
 //     body color), shimmer tagline, model · effort line, cwd, welcome line.

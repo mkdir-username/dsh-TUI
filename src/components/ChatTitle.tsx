@@ -1,20 +1,13 @@
-import React from 'react'
 import { useTerminalTitle } from '../ink/hooks/use-terminal-title.js'
 
-const FRAMES = ['⠂', '⠐']
-
-/** Keep terminal-title ticks out of the transcript's render owner. */
-export function ChatTitle({ title, working, focused }: {
-  title: string
-  working: boolean
-  focused: boolean
-}): null {
-  const [frame, setFrame] = React.useState(0)
-  React.useEffect(() => {
-    if (!working || !focused) return
-    const interval = setInterval(() => setFrame(value => (value + 1) % FRAMES.length), 960)
-    return () => clearInterval(interval)
-  }, [working, focused])
-  useTerminalTitle(`${working ? FRAMES[frame] : '✦'} 🐋 ${title}`)
+/**
+ * The terminal tab title, as a leaf.
+ *
+ * A null leaf on purpose: the title changes on its own state transitions (see
+ * `useTerminalTitleText`), and keeping the write here means no transcript owner
+ * re-renders for it.
+ */
+export function ChatTitle({ title }: { title: string }): null {
+  useTerminalTitle(title)
   return null
 }
