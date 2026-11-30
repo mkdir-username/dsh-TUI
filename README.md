@@ -33,8 +33,11 @@ the issue tracker remain upstream's. What this fork adds is listed under
   `wait_agent` wait, a delegation, a foreground workflow — and the turn moves
   on. A slow call that is not a wait of its own (a roster over a big agent tree,
   an MCP request, a wide search) is moved to a job too: the call returns an ack
-  and its result arrives through `job_output`. With nothing waiting the key does
-  nothing: the side panel has its own combo.
+  and its result arrives through `job_output`. Every one of those results tells
+  the model the operation, its kind and the next step; a `wait_agent` wait is
+  not a job, so its note sends the model back to `wait_agent`, never to
+  `job_output`. With nothing waiting the key does nothing: the side panel has its
+  own combo.
 - **Side panel key.** `⌘/` (`Ctrl+/` off macOS) runs the smart three-state
   toggle — closed → open and focus the panel → focus back to the chat → closed;
   `/panel` and a tab click open it without any key.
@@ -794,10 +797,18 @@ returns its job id at once, and the batch keeps fanning out
 (`patch-dsh-workflow-steer.mjs`).
 
 A slow call that is not a wait of its own is the fifth: the call answers an ack
-("moved to the background as job …"), keeps running as a `tool` job, and its
-real result reaches the model through `job_output` (`patch-dsh-any-tool-park.mjs`)
-— the seat refuses interactive, lifecycle and control tools, and the card
-advertises the key only for calls the seat accepts.
+("Moved to the background by the user: tool call … "), keeps running as a `tool`
+job, and its real result reaches the model through `job_output`
+(`patch-dsh-any-tool-park.mjs`) — the seat refuses interactive, lifecycle and
+control tools, and the card advertises the key only for calls the seat accepts.
+
+Each of those results is written for the model, not only for the card: a parked
+command says "the user moved this shell command …", names the job and the next
+read; a released wait says who ended it and what to do instead of `job_output`
+(a `wait_agent` wait has no job behind its call id); a delegation's handoff note
+names the task and whether the key or the deadline ended the wait; a generic ack
+names the tool and forbids re-running it. The timeout promotion keeps its old
+"still running after …" wording, so the two causes never look alike.
 
 `autoBackground` (default on, `/settings` → Conversation) asks the same seam as
 soon as a call starts waiting: the delegation or workflow returns a `backgrounded`
