@@ -26,7 +26,7 @@ export interface ProjectorHarness {
   apply(events: readonly AgentEvent[], replay?: boolean): void
 }
 
-export function createProjectorHarness(options: { agentPreset?: string; thinkingFold?: 'preview' | 'full'; model?: string; activity?: boolean; now?: () => number } = {}): ProjectorHarness {
+export function createProjectorHarness(options: { agentPreset?: string; thinkingFold?: 'preview' | 'full'; model?: string; activity?: boolean; now?: () => number; parkHint?: (name: string) => boolean } = {}): ProjectorHarness {
   const view = createInitialChannelView(
     { model: options.model ?? 'fixture-model', provider: 'fixture', cwd: '/fixture', agentPreset: options.agentPreset, thinkingFold: options.thinkingFold },
     { agentId: 'fixture-agent', sessionId: 'fixture-session', mode: { id: 'normal', name: 'Normal' } as never, cwdDescription: '/fixture' },
@@ -52,6 +52,7 @@ export function createProjectorHarness(options: { agentPreset?: string; thinking
     jobs: { onOutputSeen: () => undefined, onStarted: () => undefined },
     inputConvergence: { cancelInFlight: false },
     selectionAttached: () => undefined,
+    ...(options.parkHint === undefined ? {} : { parkHint: options.parkHint }),
     ...(activity === undefined ? {} : { activity }),
   })
   return {

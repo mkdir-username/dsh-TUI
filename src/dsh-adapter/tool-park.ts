@@ -161,3 +161,58 @@ export function parkAnyWorkflow(): ParkedToolCall | null {
     return null
   }
 }
+
+/**
+ * The generic seat — the fifth and last producer on the human seam.
+ *
+ * The four tickets above release a wait whose producer keeps running natively.
+ * A synchronous tool call (a slow `list_agents` over a big tree, an MCP call, a
+ * wide grep) has no producer: the only place that can free the turn is the
+ * dispatch pipeline itself, and the core patch `patch-dsh-any-tool-park.mjs`
+ * installs it there. On the human's ask the call answers an ack, keeps running
+ * as a `tool` job, and its real result reaches the model through `job_output`.
+ *
+ * Asked last on purpose: a native seat keeps the call's own semantics (its job
+ * id, its progress), so the generic one only serves calls nothing else claims.
+ */
+export const ANY_CALL_PARK = Symbol.for('dsh.any-call-park')
+
+interface AnyCallParkHub {
+  requestAny?: () => { callId?: unknown; command?: unknown } | null | undefined
+  parkable?: (name: string) => boolean
+}
+
+/**
+ * Move the oldest running generic tool call to the background.
+ * @returns the parked call (its id and the tool name), or null when nothing
+ *   runs under the seat: no core patch, or no parkable call in flight.
+ */
+export function parkAnyCall(): ParkedToolCall | null {
+  const hub = Reflect.get(globalThis, ANY_CALL_PARK) as AnyCallParkHub | undefined
+  if (hub === undefined || typeof hub.requestAny !== 'function') return null
+  try {
+    const parked = hub.requestAny()
+    if (parked == null || typeof parked.callId !== 'string') return null
+    return { callId: parked.callId, command: typeof parked.command === 'string' ? parked.command : '' }
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether the core seat accepts this tool at all. The card asks before it
+ * advertises the key: a hint on a call the seat refuses would be a lie, and the
+ * seat owns the deny list (interactive, lifecycle, control and native-seat
+ * tools), not the UI.
+ * @param name - the tool name as the transcript shows it.
+ * @returns true only when the seat's own predicate accepts the name.
+ */
+export function parkableTool(name: string): boolean {
+  const hub = Reflect.get(globalThis, ANY_CALL_PARK) as AnyCallParkHub | undefined
+  if (hub === undefined || typeof hub.parkable !== 'function') return false
+  try {
+    return hub.parkable(name) === true
+  } catch {
+    return false
+  }
+}

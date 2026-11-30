@@ -1730,6 +1730,7 @@ export function MessageList({
               toolResultView={tool?.resultView}
               toolStartedAt={tool?.startedAt}
               toolDurationMs={tool?.durationMs}
+              toolParkable={tool?.parkable}
               toolSourceFolded={row.folded === true}
               toolLiveOutput={tool?.liveOutput}
               toolLiveOutputDropped={tool?.liveOutputDropped}
@@ -1836,6 +1837,9 @@ type MemoRowProps = {
   toolResultView: ToolResultView | undefined
   toolStartedAt: number | undefined
   toolDurationMs: number | undefined
+  /** The core park seat accepts this call's tool: set once at card creation,
+   *  like the presentation views, so the plain ref compare stays correct. */
+  toolParkable: boolean | undefined
   /** Row-level source fold (window cap dropped full payloads): the expanded
    *  card discloses preview-only instead of passing it off as full text. */
   toolSourceFolded: boolean
@@ -1936,6 +1940,7 @@ function TranscriptRow({
   toolResultView,
   toolStartedAt,
   toolDurationMs,
+  toolParkable,
   toolSourceFolded,
   toolLiveOutput,
   toolLiveOutputDropped,
@@ -2148,6 +2153,7 @@ function TranscriptRow({
         resultView: toolResultView,
         startedAt: toolStartedAt,
         durationMs: toolDurationMs,
+        ...(toolParkable === undefined ? {} : { parkable: toolParkable }),
         ...(toolLiveOutput === undefined ? {} : { liveOutput: toolLiveOutput }),
         ...(toolLiveOutputDropped === undefined ? {} : { liveOutputDropped: toolLiveOutputDropped }),
       }

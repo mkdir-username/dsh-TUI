@@ -208,6 +208,13 @@ export interface ToolRow {
   /** Settled wall-clock duration, written by tool/result. */
   durationMs?: number
   /**
+   * The core park seat accepts this call's tool, so the background key moves it
+   * to the background. Set by the projector from the seat's own predicate: the
+   * deny list lives in the core patch, and a hint on a call the seat refuses
+   * would promise a key that does nothing.
+   */
+  parkable?: boolean
+  /**
    * Live output of the running call (`tool.output`): the bounded tail the
    * projector keeps (at most 200 lines / 16 KiB), raw — ANSI and carriage
    * returns included; the card sanitizes the few lines it shows. Absent

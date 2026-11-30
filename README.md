@@ -31,7 +31,10 @@ the issue tracker remain upstream's. What this fork adds is listed under
 - **Park key.** `Ctrl+B` / `⌘B` releases a waiting foreground call — a running
   command (it becomes a background job), `job_output(wait: true)`, a
   `wait_agent` wait, a delegation, a foreground workflow — and the turn moves
-  on. With nothing waiting the key does nothing: the side panel has its own combo.
+  on. A slow call that is not a wait of its own (a roster over a big agent tree,
+  an MCP request, a wide search) is moved to a job too: the call returns an ack
+  and its result arrives through `job_output`. With nothing waiting the key does
+  nothing: the side panel has its own combo.
 - **Side panel key.** `⌘/` (`Ctrl+/` off macOS) runs the smart three-state
   toggle — closed → open and focus the panel → focus back to the chat → closed;
   `/panel` and a tab click open it without any key.
@@ -789,6 +792,12 @@ is still queued for a slot (the delegation plugin's `dsh.delegate-park` ticket).
 A foreground `workflow` is the fourth: the key hands the run to jobs, the call
 returns its job id at once, and the batch keeps fanning out
 (`patch-dsh-workflow-steer.mjs`).
+
+A slow call that is not a wait of its own is the fifth: the call answers an ack
+("moved to the background as job …"), keeps running as a `tool` job, and its
+real result reaches the model through `job_output` (`patch-dsh-any-tool-park.mjs`)
+— the seat refuses interactive, lifecycle and control tools, and the card
+advertises the key only for calls the seat accepts.
 
 `autoBackground` (default on, `/settings` → Conversation) asks the same seam as
 soon as a call starts waiting: the delegation or workflow returns a `backgrounded`

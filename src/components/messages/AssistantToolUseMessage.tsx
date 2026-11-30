@@ -1213,11 +1213,13 @@ export function AssistantToolUseMessage({
     if (isRunning && body.length === 0) {
       body = [dim(t('tool-running-elapsed', { duration: formatDuration(Math.max(0, Date.now() - (tool.startedAt ?? Date.now()))) }))]
     }
-    // A shell card, a job-output wait, a delegation, a workflow and the core's
-    // `wait_agent` call are what the background key can release: say so on the
-    // card itself, where the wait is visible, instead of leaving the key to a
-    // README. The combo follows a remap of the background action.
-    if (isRunning && (tool.callView?.card === 'terminal' || isJobOutputWait(tool.name, tool.argsFull ?? tool.argsText) || isDelegationCall(tool.name) || isWorkflowCall(tool.name) || isAgentWaitCall(tool.name))) {
+    // A shell card, a job-output wait, a delegation, a workflow, the core's
+    // `wait_agent` call, and any call the generic park seat accepts are what the
+    // background key can release: say so on the card itself, where the wait is
+    // visible, instead of leaving the key to a README. The combo follows a remap
+    // of the background action; `parkable` is the seat's own verdict, so a tool
+    // it refuses never advertises the key.
+    if (isRunning && (tool.callView?.card === 'terminal' || tool.parkable === true || isJobOutputWait(tool.name, tool.argsFull ?? tool.argsText) || isDelegationCall(tool.name) || isWorkflowCall(tool.name) || isAgentWaitCall(tool.name))) {
       body.push(dim(t('tool-running-park-hint', { key: comboDisplay(primaryComboString('toolPark'), true) })))
     }
   }

@@ -425,10 +425,14 @@ export function createBindingFeed(ctx: { readonly logger: ChannelHostLogger }, d
       binder.bind(seed)
     },
     resetProjection,
-    /** Install the backend's job-registry feed and pricing policy (before start). */
-    configureProjection(update: Partial<Pick<ChannelProjectionDeps, 'jobs' | 'pricingWindow'>>): void {
+    /** Install the backend's job-registry feed, its pricing policy, and the
+     *  park seat's tool predicate (before start). The predicate rides this seam
+     *  rather than the shared deps: only a composition with the core seat has a
+     *  park key that could honour the hint. */
+    configureProjection(update: Partial<Pick<ChannelProjectionDeps, 'jobs' | 'pricingWindow' | 'parkHint'>>): void {
       if (update.jobs !== undefined) projectorDeps.jobs = update.jobs
       if (update.pricingWindow !== undefined) projectorDeps.pricingWindow = update.pricingWindow
+      if (update.parkHint !== undefined) projectorDeps.parkHint = update.parkHint
     },
   }
 }

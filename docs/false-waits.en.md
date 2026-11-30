@@ -14,7 +14,8 @@ a human and the agent may do about it.
 | `workflow` | workflow card with phases | waits for every subagent of the batch; the run keeps going after the call returns | minutes | TREE | automatic (settings `dsh-tui.autoBackground`, on by default); ⌘B / Ctrl+B as the manual fallback (core patch `patch-dsh-workflow-steer.mjs`, symbol `dsh.workflow-park`) |
 | `job_kill` | read card | `stopping` until the producer actually stops | seconds | SHORT | — |
 | `ask_user_question` | question dialog | waits for a human; `pending` is not a skip | unbounded | HUMAN | answer / Esc |
-| `mcp-long-call` | tool card (`gemini_ask`, `session_prompt`, deploys) | network wait bounded by the configured deadline | 60–180 s | NET | only by lowering the deadline |
+| `mcp-long-call` | tool card (`gemini_ask`, `session_prompt`, deploys) | network wait bounded by the configured deadline | 60–180 s | NET | ⌘B / Ctrl+B through the generic seat (core patch `patch-dsh-any-tool-park.mjs`): the call returns an ack and keeps running as a `tool` job; otherwise the deadline |
+| `slow-sync-call` | any tool card that is not a wait (`list_agents`, `web_fetch`, a wide `grep`) | the call has no producer: the tool itself runs to its end, and the turn waits for it | seconds to minutes | SYNC | ⌘B / Ctrl+B through the generic seat (core patch `patch-dsh-any-tool-park.mjs`, symbol `dsh.any-call-park`): the call answers an ack, keeps running as a `tool` job, and its result is read with `job_output`. Interactive, lifecycle and control tools are refused |
 
 A legitimate wait: `job_output` with `wait: true` and a timeout of 120 s or less — short polling, and
 the hook lets it through.
@@ -29,9 +30,9 @@ the handoff or job id arrives afterwards. `off` leaves the manual key as the onl
 
 A user steer is not a policy. The other classes stay un-parked on a timer, but a steer the user
 typed is a demand for the next step boundary: once the message is accepted, the channel asks the
-same seam and the holding call returns its ack. PROC, JOB and heavy-slot therefore gain the steer
-as a second exit next to the key; approvals, questions and MCP calls keep their exits (a human is
-the blocker, or there is no seam).
+same seam and the holding call returns its ack. PROC, JOB, NET, SYNC and heavy-slot therefore gain
+the steer as a second exit next to the key; approvals and questions keep their exits (a human is
+the blocker).
 
 The other classes have their own exits and are deliberately not auto-parked:
 
@@ -43,8 +44,9 @@ The other classes have their own exits and are deliberately not auto-parked:
 - WAIT (`wait_agent`): the model asked for its next input and chose the window; any message, a
   completion notice or steering ends it, and the key ends it deliberately through the same
   `dsh.job-wait-park` ticket, returning `timedOut: true` while the turn continues.
-- NET (`mcp-long-call`): bounded by the configured deadline; the core tool's result schema has no
-  room for a synthetic ack, so there is no seam to ask.
+- NET (`mcp-long-call`) and SYNC (`slow-sync-call`): bounded by the configured deadline or by the
+  tool's own work; the key releases them through the generic seat, which is manual on purpose — a
+  timer would move a call the model is about to need behind its back.
 - HUMAN (approvals, `ask_user_question`): the human is the blocker, not the TUI.
 
 ## Patterns without an anchor

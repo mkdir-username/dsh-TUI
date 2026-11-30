@@ -3,7 +3,7 @@ import { markChannelReadDirty } from '../../adapter/channel/read-view.js'
 import { t } from '../../i18n.js'
 import { describeOperation } from '../../jobOperation.js'
 import { BackgroundJobStore, formatJobDuration, type BackgroundJobState, type JobsRuntime } from '../jobs.js'
-import { parkAnyDelegation, parkAnyJobWait, parkAnyToolCall, parkAnyWorkflow } from '../tool-park.js'
+import { parkAnyCall, parkAnyDelegation, parkAnyJobWait, parkAnyToolCall, parkAnyWorkflow } from '../tool-park.js'
 import type { ChannelOwner } from './owner.js'
 import { toolCommandOf } from './projection-helpers.js'
 import type { ChannelState, ChatRow, JobControl } from './types.js'
@@ -156,9 +156,10 @@ export function createJobProjection(
     },
     parkAny() {
       // Bash first (the oldest seam), then a waiting delegation, then a
-      // workflow: one key, one meaning — move the oldest waiting foreground
+      // workflow, and last the generic seat a running synchronous call parks
+      // through: one key, one meaning — move the oldest waiting foreground
       // call to the background.
-      return parkAnyToolCall() ?? parkAnyDelegation() ?? parkAnyWorkflow()
+      return parkAnyToolCall() ?? parkAnyDelegation() ?? parkAnyWorkflow() ?? parkAnyCall()
     },
     parkDelegation() {
       return parkAnyDelegation()

@@ -56,6 +56,7 @@ import { createManualCompaction } from './compaction.js'
 import type { CoreChannel } from './core/compose.js'
 import { createExternalCommandInvoker } from './external-commands.js'
 import { createJobProjection } from './job-projection.js'
+import { parkableTool } from '../tool-park.js'
 import { createDetachedHandleFactory } from './lifetime-resources.js'
 import { createLoadedContextRefresher } from './loaded-context.js'
 import { createLocalActions } from './local-actions.js'
@@ -410,7 +411,7 @@ export function attachDshExtensions(
     // `ChannelUi.capabilities()`: the agent's composition facts.
     agentCapabilities: capabilitiesOf,
   })
-  core.feed.configureProjection({ jobs: jobProjection.store, pricingWindow: dshPricingWindow })
+  core.feed.configureProjection({ jobs: jobProjection.store, pricingWindow: dshPricingWindow, parkHint: parkableTool })
   const resetProjection = core.feed.resetProjection
   const projector = core.feed.projector
 

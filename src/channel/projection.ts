@@ -97,6 +97,13 @@ export interface ChannelProjectionDeps {
   /** Background-job registry feed (DSH `jobs` service mirror). */
   jobs: { onOutputSeen(id: string, text: string, at?: number): void; onStarted(id: string, command: string): void }
   /**
+   * Whether the core park seat accepts a tool name, asked once when the call
+   * card is created. The seat's deny list decides, not the UI: a hint on a call
+   * it refuses would promise a key that does nothing. Absent (a backend without
+   * the seat) leaves every card without the background hint.
+   */
+  parkHint?(name: string): boolean
+  /**
    * The backend-neutral subagent / background-task projection
    * (`./activity.ts`): every `subagent.*` / `task.*` / `tasks.snapshot` event
    * and every child-lane event (`parentCallId` set) is handed to it in stream
@@ -1066,6 +1073,7 @@ export function createChannelProjection(state: ProjectionState, deps: ChannelPro
         argsFull: event.argsJson,
         status: 'running',
         callView: presentation as ToolCallView | undefined,
+        parkable: deps.parkHint?.(event.name) === true,
         startedAt: Date.now(),
       },
     }

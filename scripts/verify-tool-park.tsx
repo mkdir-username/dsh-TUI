@@ -24,7 +24,7 @@
 process.env.FORCE_COLOR = '3'
 process.env.DSH_TUI_LANG = 'zh' // 中文文案断言必须在 i18n import 前固定语言。
 
-const [{ PassThrough, Writable }, React, { Terminal: XTerm }, { render }, { Chat }, { QuestionStore }, { t }, { comboDisplay, primaryComboString }, { settled, sleep, viewportLines }, { parkAnyDelegation, parkAnyToolCall, parkAnyWorkflow }] =
+const [{ PassThrough, Writable }, React, { Terminal: XTerm }, { render }, { Chat }, { QuestionStore }, { t }, { comboDisplay, primaryComboString }, { settled, sleep, viewportLines }, { ANY_CALL_PARK, parkAnyCall, parkAnyDelegation, parkAnyToolCall, parkAnyWorkflow, parkableTool }] =
   await Promise.all([
     import('node:stream'),
     import('react'),
@@ -272,6 +272,50 @@ const BACKGROUND_CARD = toolRow({
 {
   const { after } = await press([BACKGROUND_CARD], 'passthrough', null)
   check('a background job card advertises nothing to park', !after.includes(HINT))
+}
+
+// ── the generic seat: a running call that is not a wait of its own ─────────
+// The five tickets above release a wait whose producer keeps running; a slow
+// read has no producer. The core seat is the sixth, and the card advertises the
+// key only when that seat accepts the tool.
+{
+  const CARD = toolRow({ name: 'list_agents', argsText: '{}', callView: undefined, parkable: true })
+  const { after } = await press([CARD], 'passthrough', null)
+  check('a running call the generic seat accepts advertises the key', after.includes(HINT))
+  const REFUSED = toolRow({ name: 'exit_plan_mode', argsText: '{}', callView: undefined, parkable: false })
+  const refused = await press([REFUSED], 'passthrough', null)
+  check('a call the seat refuses advertises nothing', !refused.after.includes(HINT))
+}
+
+// ── the seat's verdict reaches the card through the projector ──────────────
+{
+  const { createProjectorHarness } = await import('./lib/projector-harness.js')
+  const harness = createProjectorHarness({ parkHint: name => name === 'list_agents' })
+  harness.apply([{ type: 'tool.call', seq: 1, turn: 1, step: 1, callId: 'call-seat', name: 'list_agents', argsJson: '{}', time: T0 }])
+  harness.apply([{ type: 'tool.call', seq: 2, turn: 1, step: 1, callId: 'call-refused', name: 'exit_plan_mode', argsJson: '{}', time: T0 }])
+  const rows = harness.state.rows.filter(row => row.kind === 'tool') as Array<{ tool?: { parkable?: boolean } }>
+  check('the projector marks a call the seat accepts', rows[0]?.tool?.parkable === true)
+  check('the projector leaves a refused call unmarked', rows[1]?.tool?.parkable === false)
+}
+
+// ── the key asks the generic seat and names what moved ─────────────────────
+{
+  const hub = {
+    asked: 0,
+    requestAny(): { callId: string; command: string } | null {
+      hub.asked += 1
+      return { callId: 'call-seat', command: 'list_agents' }
+    },
+  }
+  Reflect.set(globalThis, ANY_CALL_PARK, hub)
+  try {
+    const { notices } = await press([toolRow({ name: 'list_agents', argsText: '{}', callView: undefined })], { kill: () => false, parkAny: () => parkAnyCall() })
+    check('the generic seat is asked for the oldest running call', hub.asked === 1)
+    check('the toast names the tool that moved', notices.some(text => text.includes('list_agents')), JSON.stringify(notices))
+  } finally {
+    Reflect.deleteProperty(globalThis, ANY_CALL_PARK)
+  }
+  check('without the seat nothing is parkable', parkableTool('list_agents') === false)
 }
 
 // ── a backend without the seam keeps the panel key ────────────────────────

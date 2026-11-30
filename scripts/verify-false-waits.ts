@@ -27,6 +27,7 @@ const SURFACES = [
   'job_kill',
   'ask_user_question',
   'mcp-long-call',
+  'slow-sync-call',
 ] as const
 
 type Surface = (typeof SURFACES)[number]
@@ -59,6 +60,9 @@ const ANCHORS: Record<Surface, readonly Anchor[]> = {
   job_kill: [{ file: resolve(DSH_PACKAGES, 'dsh-tool-jobs/lib/index.js'), pattern: 'already-finished' }],
   ask_user_question: [{ file: resolve(DSH_PACKAGES, 'dsh-tool-ask-user/lib/index.js'), pattern: 'pendingNotice' }],
   'mcp-long-call': [{ file: resolve(HOME, '.dsh/cordis.patch.yml'), pattern: 'toolCallTimeouts' }],
+  // The wait is the tool's own work; the seat that releases it is our core
+  // patch, and the symbol it publishes is this repository's half of the seam.
+  'slow-sync-call': [{ file: resolve(ROOT, 'src/dsh-adapter/tool-park.ts'), pattern: 'dsh.any-call-park' }],
 }
 
 let failed = 0
