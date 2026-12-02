@@ -114,6 +114,11 @@ workspace) MUST export `DSH_TUI_TASK_NOTIFICATIONS=off`: the notifier ignores
 every level and transport for that process, and a normal user run is unaffected.
 Guard: `bun run verify:notification-killswitch`.
 
+A build without the switch (for example an installed profile) ignores the
+variable. For those, run with `HOME=<tmp>` and seed `<tmp>/.dsh-tui/settings.json`
+with `{ "taskNotifications": "off" }`: the data dir follows `HOME`, so the real
+desktop settings stay untouched.
+
 ## Editing this file
 
 `CLAUDE.md` is a symbolic link to `AGENTS.md`; edit the target file. Keep each rule self-contained and link details to authoritative documentation; prefer concise wording as long as clarity is preserved.
