@@ -139,7 +139,7 @@ test('unvalidated versions fail before starting a task; native forwarding is ret
 })
 
 test('every validated version passes the contract gate and reports itself', async () => {
-  for (const version of ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-rc.1']) {
+  for (const version of ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.5']) {
     let launches = 0
     const adapter = createDshAdapter({ locate: () => ({ path: fixture, version }), start: () => { launches++; throw new Error('launched') } })
     const described = io([])
@@ -151,6 +151,15 @@ test('every validated version passes the contract gate and reports itself', asyn
     assert.equal(launches, 1, version)
     assert.notEqual(JSON.parse(streams.text()).error.code, 'ADAPTER_UNAVAILABLE', version)
   }
+})
+
+test('the CLI contract gate carries the primary upstream line, not only older ones', async () => {
+  const contract = await readFile(join(root, 'src/dsh-adapter/contract.ts'), 'utf8')
+  const primary = /export const UPSTREAM_VALIDATED_VERSION = '([^']+)'/u.exec(contract)?.[1]
+  assert.ok(primary, 'contract.ts must declare UPSTREAM_VALIDATED_VERSION')
+  const source = await readFile(join(root, 'cli/adapters/dsh/index.mjs'), 'utf8')
+  const gated = new Set([...source.matchAll(/'(\d+\.\d+\.\d+-(?:alpha|beta|rc)\.\d+)'/gu)].map(match => match[1]))
+  assert.ok(gated.has(primary), `cli/adapters/dsh/index.mjs must validate the primary line ${primary}`)
 })
 
 test('migrated single-file global launcher uses updated profile CLI and preserves old help', async () => {
