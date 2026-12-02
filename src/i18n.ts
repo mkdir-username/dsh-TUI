@@ -313,6 +313,10 @@ const dict = {
   'fork-failed': { zh: '分叉失败 · {{err}}', en: 'Fork failed · {{err}}' },
   'fork-create-failed': { zh: '分叉失败——无法创建分叉会话', en: 'Fork failed — could not create the forked session' },
   'fork-attach-failed': { zh: '已分叉，但工作区挂载失败 · {{err}}', en: 'Session forked, but workspace attachment failed · {{err}}' },
+  'fork-name-usage': { en: 'Usage: /fork <session name or id>' },
+  'fork-name-not-found': { en: 'No session named "{{name}}" in this workspace — use /resume or an id' },
+  'fork-name-ambiguous': { en: '"{{name}}" matches several sessions ({{ids}}) — use an id' },
+  'fork-named-done': { en: 'Forked and switched to "{{title}}"' },
   'fork-done': {
     zh: '已分叉（{{id}}）——仍在原会话中\n新进程进入分叉：{{command}}',
     en: 'Forked ({{id}}) — still in the original session\nEnter the fork in a new process: {{command}}',

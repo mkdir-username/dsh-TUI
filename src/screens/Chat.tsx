@@ -3652,11 +3652,13 @@ export function Chat({
         return true
       }
       case 'fork': {
-        // Tip fork (kimi-code semantics): a persisted copy of the whole
-        // conversation the user enters via /resume — the live session and
-        // its running turn stay untouched.
+        // No argument: a tip fork of this session (kimi-code semantics) the user
+        // enters via /resume. With a name: a copy of THAT session, adopted here
+        // and renamed `<name>_N`.
         setHelpOpen(false)
-        void channel.forkSession()
+        const named = rawInput.trim()
+        if (named === '') void channel.forkSession()
+        else void channel.forkSessionByName(named)
         return true
       }
       case 'exit':

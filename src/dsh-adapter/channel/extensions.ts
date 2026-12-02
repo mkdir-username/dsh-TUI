@@ -72,6 +72,7 @@ import type { PermissionPresetSnapshot } from './types.js'
 import { createReportActions } from './reports.js'
 import { createRewindPromptAction } from './session-actions.js'
 import { createSessionAdoption } from './session-adoption.js'
+import { createForkByNameAction } from './fork-by-name.js'
 import { createForkSessionAction } from './session-fork.js'
 import { createLiveAgentAdoption } from './session-live-adoption.js'
 import { createSessionMetadataActions } from './session-metadata.js'
@@ -749,6 +750,23 @@ export function attachDshExtensions(
     createDetachedHandle,
   })
 
+  // `/fork <name>`: a copy of a NAMED session, adopted here and renamed `_N`.
+  // The listing callback resolves as soon as the local pass matched — the
+  // global catalog reads every log and must never gate the command.
+  const forkByNameAction = createForkByNameAction({
+    sessions: () => undefined,
+    // The local pass publishes first; the global one reads every log and must
+    // never gate the command (see LOCAL_LIST_TIMEOUT_MS in the action).
+    listSessions: onPartial => (core as unknown as {
+      listSessions: (onEnriched?: unknown, onPartial?: (rows: readonly SessionSummary[]) => void) => Promise<readonly SessionSummary[]>
+    }).listSessions(undefined, onPartial),
+    forkAtTip: sessionId => rewindToNodeAction(sessionId, 'tip', 'fork'),
+    renameSession: title => sessionMetadataActions.renameSession(title),
+    notify: (...args) => notify(...args),
+    current: () => owner.current(),
+    working: () => state.working,
+  })
+
   const manualCompaction = createManualCompaction(ctx, state, {
     owner,
     agent: () => binding.agent,
@@ -795,6 +813,7 @@ export function attachDshExtensions(
     rewindTo: rewindToAction,
     rewindToNode: rewindToNodeAction,
     forkSession: forkSessionAction,
+    forkSessionByName: forkByNameAction,
     resumeTo: resumeActions.resumeTo,
     listWorkspaces: workspaceActions.listWorkspaces,
     listWorkspaceRegistry: workspaceActions.listWorkspaceRegistry,

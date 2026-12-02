@@ -577,6 +577,8 @@ export interface ChannelUi {
    * point). Null = refused (the channel notified why).
    */
   rewindToNode(sessionId: string, seq: number | 'tip', mode?: 'rewind' | 'fork'): Promise<{ childId: string; text: string } | null>
+  /** `/fork <name|id>`: a copy of the NAMED session, adopted in the foreground. */
+  forkSessionByName(argument: string): Promise<boolean>
   /** `/fork`: fork the current session at its tip into a persisted copy the
    *  user enters via `/resume` — the live session keeps running untouched. */
   forkSession(): Promise<boolean>

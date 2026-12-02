@@ -69,6 +69,7 @@ export const CHANNEL_UI_EFFECTS = Object.freeze({
   'buildSessionTree': 'mutate',
   'rewindToNode': 'mutate',
   'forkSession': 'mutate',
+  'forkSessionByName': 'mutate',
   'resumeTo': 'mutate',
   'newSession': 'mutate',
   'listWorkspaces': 'read-only',

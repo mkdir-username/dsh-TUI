@@ -23,4 +23,19 @@ assert.match(actions, /seq: number \| 'tip'/u, 'the tree action must accept the 
 assert.match(actions, /return \{ childId: String\(childId\), text: restoredText \}/u, 'the fork must hand the child id back')
 assert.doesNotMatch(actions, /mode === 'fork' \? '' : turnUserText/u, 'restoredText must not read a tip as a node index')
 assert.match(source('src/screens/SessionTree.tsx'), /rewindToNode\(entry\.sessionId, entry\.seq, mode\)/u, 'the tree still forks a node')
-console.log('PASS: fork title + tip boundary')
+
+// Named-fork wiring: the dispatcher, the port, the readiness table, the policy
+// and the messages must all exist together.
+const chat = source('src/screens/Chat.tsx')
+assert.match(chat, /channel\.forkSessionByName\(named\)/u, 'Chat must hand the argument to the named fork')
+assert.match(chat, /void channel\.forkSession\(\)/u, 'bare /fork keeps the detached copy')
+assert.match(source('src/adapter/ports/channel-ui.ts'), /forkSessionByName\(argument: string\): Promise<boolean>/u, 'the port must expose the named fork')
+const readiness = source('src/dsh-adapter/channel/action-readiness.ts')
+assert.match(readiness, /forkSessionByName: argument => getReadyActions\(\)\.forkSessionByName\(argument\)/u)
+assert.match(readiness, /forkSessionByName: \(\) => refuseAsync\('fork', false\)/u, 'refused without the capability')
+assert.match(source('src/adapter/channel/ui-policy.ts'), /'forkSessionByName': 'mutate'/u)
+const messages = source('src/i18n.ts')
+for (const key of ['fork-name-usage', 'fork-name-not-found', 'fork-name-ambiguous', 'fork-named-done']) {
+  assert.ok(messages.includes(`'${key}'`), `missing message ${key}`)
+}
+console.log('PASS: /fork <name> wired end-to-end')
