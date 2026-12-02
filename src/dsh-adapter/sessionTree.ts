@@ -1073,3 +1073,19 @@ export function nearestVisibleIndex(
   }
   return visible.length - 1
 }
+
+/**
+ * Inclusive seq of the last event that still belongs to a CLOSED turn. A fork
+ * of an open turn would copy half a step, so a tip fork cuts here (parity with
+ * `cli/adapters/dsh/fork.mjs`, which `src/` may not import).
+ */
+export function latestCompletedPrefixBoundary(events: readonly SessionEvent[]): number | undefined {
+  const lastTurnEnd = events.findLast(event => event.type === 'turn/end')
+  if (lastTurnEnd === undefined) return undefined
+  let boundary = lastTurnEnd.seq
+  for (const next of events.slice(boundary + 1)) {
+    if (next.type === 'turn/start' || (next.type === 'user/message' && next.surfaceOp === 'append') || next.type === 'agent/inbox/spliced') break
+    boundary = next.seq
+  }
+  return boundary
+}
