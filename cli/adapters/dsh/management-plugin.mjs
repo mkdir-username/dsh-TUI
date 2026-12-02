@@ -1,9 +1,11 @@
 /** DSH-only read adapter, mounted by the official profile loader (no UI). */
 import { createSessionFork, latestTitle, titleText } from './fork.mjs'
 import { ownerOf, readSessionOwners } from './mounts.mjs'
+import { freshTitles, scanTitles } from './title-cache.mjs'
 
 export const name = 'dst-cli-management'
 
+const FOLD_CHUNK = 8
 const TAIL_DEFAULT = 20
 const TAIL_MAX = 200
 const TAIL_TEXT_MAX = 500
@@ -27,16 +29,39 @@ function headerDto(record, owners) {
   }
 }
 
-/** One title batch over the listed page; a failing fold degrades to null titles. */
-async function withTitles(query, page) {
+/**
+ * One title batch over the listed page. The TUI index answers warm sessions; persisted logs are
+ * scanned for their last `session/title` event, because a DSH fold decodes the whole log (cold
+ * sessions hold tens of megabytes). Live or unscannable sessions still go through DSH.
+ */
+export async function withTitles(query, page, { cached = freshTitles, scan = scanTitles } = {}) {
   const titles = new Map()
+  const ids = page.map(row => row.sessionId)
   try {
-    const results = await query.readTitleSnapshots(page.map(row => row.sessionId))
-    for (const result of results) {
-      if (result.status === 'fulfilled') titles.set(result.sessionId, titleText(result.value))
-    }
+    for (const [id, title] of cached({ ids })) titles.set(id, title)
   } catch {
-    // Titles are a convenience: an unavailable fold must not fail the listing.
+    // The cache is an optimization: a broken index must not fail the listing.
+  }
+  const missing = page.filter(row => !titles.has(row.sessionId))
+  if (missing.length > 0) {
+    try {
+      const scanned = await scan({ ids: missing.filter(row => row.live !== true).map(row => row.sessionId) })
+      for (const [id, title] of scanned) titles.set(id, title)
+    } catch {
+      // A scan failure falls through to the fold below, which stays authoritative.
+    }
+  }
+  const fold = missing.map(row => row.sessionId).filter(id => !titles.has(id))
+  if (fold.length > 0) {
+    const batches = []
+    for (let start = 0; start < fold.length; start += FOLD_CHUNK) {
+      batches.push(query.readTitleSnapshots(fold.slice(start, start + FOLD_CHUNK)).catch(() => []))
+    }
+    for (const results of await Promise.all(batches)) {
+      for (const result of results) {
+        if (result.status === 'fulfilled') titles.set(result.sessionId, titleText(result.value))
+      }
+    }
   }
   return page.map(row => ({ ...row, title: titles.get(row.sessionId) ?? null }))
 }
