@@ -116,7 +116,7 @@ Guard: `bun run verify:notification-killswitch`.
 
 A build without the switch (for example an installed profile) ignores the
 variable. For those, run with `HOME=<tmp>` and seed `<tmp>/.dsh-tui/settings.json`
-with `{ "taskNotifications": "off" }`: the data dir follows `HOME`, so the real
+with `{ "version": 1, "values": { "taskNotifications": "off" } }`: the data dir follows `HOME`, so the real
 desktop settings stay untouched.
 
 ## Editing this file
