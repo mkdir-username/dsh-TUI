@@ -38,4 +38,35 @@ const messages = source('src/i18n.ts')
 for (const key of ['fork-name-usage', 'fork-name-not-found', 'fork-name-ambiguous', 'fork-named-done']) {
   assert.ok(messages.includes(`'${key}'`), `missing message ${key}`)
 }
+
+// Behaviour: the action forks the resolved id, renames the copy to `<name>_2`
+// and switches only by adoption (fork returns the child already adopted).
+import { createForkByNameAction } from '../src/dsh-adapter/channel/fork-by-name.js'
+const rows = [
+  { id: 'aaa1', kind: 'root', cwd: '/tmp', updatedAt: 1, title: { text: 'X', source: 'auto' } },
+] as never
+const calls: string[] = []
+const action = createForkByNameAction({
+  sessions: () => rows,
+  listSessions: async () => rows,
+  forkAtTip: async id => { calls.push(`fork:${id}`); return { childId: 'child1', text: '' } },
+  renameSession: title => { calls.push(`rename:${title}`) },
+  notify: text => { calls.push(`notify:${text}`) },
+  current: () => true,
+  working: () => false,
+})
+assert.equal(await action('X'), true, 'a known name forks')
+assert.deepEqual(calls.slice(0, 2), ['fork:aaa1', 'rename:X_2'], 'fork first, then rename the adopted copy')
+const missCalls: string[] = []
+const missing = createForkByNameAction({
+  sessions: () => rows,
+  listSessions: async () => rows,
+  forkAtTip: async () => { missCalls.push('fork'); return null },
+  renameSession: title => { missCalls.push(`rename:${title}`) },
+  notify: text => { missCalls.push(`notify:${text}`) },
+  current: () => true,
+  working: () => false,
+})
+assert.equal(await missing('nope'), false, 'an unknown name refuses')
+assert.ok(!missCalls.includes('fork'), 'no fork without a match')
 console.log('PASS: /fork <name> wired end-to-end')
