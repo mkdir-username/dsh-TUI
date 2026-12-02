@@ -14,7 +14,7 @@ import { holdsNoConversation, latestPolicyFacts, replayPolicyFacts } from '../se
 import { attachSessionToWorkspace } from '../workspace.js'
 import { reserveNewSession } from '../../sessionMounts.js'
 import { modelSeamOf } from './model-selection.js'
-import { forkTarget, rewindTarget, turnUserText } from '../sessionTree.js'
+import { forkTarget, latestCompletedPrefixBoundary, rewindTarget, turnUserText } from '../sessionTree.js'
 import type { DshChannelBinding } from './binding.js'
 import type { ChannelOwner } from './owner.js'
 import type { ChannelState } from './types.js'
@@ -45,7 +45,7 @@ export function createTreeRewindAction(
     notifySessionSwitched(kind: 'rewind' | 'fork', sessionId: string, previousSessionId: string): void
   },
 ) {
-  return async (sessionId: string, seq: number, mode: 'rewind' | 'fork' = 'rewind'): Promise<string | null> => {
+  return async (sessionId: string, seq: number | 'tip', mode: 'rewind' | 'fork' = 'rewind'): Promise<{ childId: string; text: string } | null> => {
     const adoption = deps.binding.capture()
     const agents = ctx.get('agents') as { create(options: CreateAgentOptions): Promise<AgentHandle> } | undefined
     if (!agents) {
@@ -77,7 +77,14 @@ export function createTreeRewindAction(
         return null
       }
     }
-    const target = mode === 'fork' ? forkTarget(sourceEvents, seq) : rewindTarget(sourceEvents, seq)
+    const tipBoundary = seq === 'tip' ? latestCompletedPrefixBoundary(sourceEvents) : undefined
+    if (seq === 'tip' && (tipBoundary === undefined || mode !== 'fork')) {
+      deps.notify(t('rewind-first-message'), { color: 'error' })
+      return null
+    }
+    const target = seq === 'tip'
+      ? { boundary: tipBoundary! }
+      : mode === 'fork' ? forkTarget(sourceEvents, seq) : rewindTarget(sourceEvents, seq)
     if (target.boundary < 0) {
       deps.notify(t('rewind-first-message'), { color: 'error' })
       return null
@@ -88,7 +95,7 @@ export function createTreeRewindAction(
       deps.notify(t('rewind-noop'), { color: 'warning' })
       return null
     }
-    const restoredText = mode === 'fork' ? '' : turnUserText(sourceEvents, seq)
+    const restoredText = mode === 'fork' || seq === 'tip' ? '' : turnUserText(sourceEvents, seq)
     const sourcePreset = forkFromLive
       ? runningPresetOf(entrySession)
       : ((await resolvePersistedPreset(ctx, SessionId(sessionId))) ?? runningPresetOf(entrySession))
@@ -178,7 +185,7 @@ export function createTreeRewindAction(
       const sourceSessionId = deps.adoptForkedAgent(candidate, adoption, replay, composed.agentPreset, childId)
       reservation.settle()
       deps.notifySessionSwitched(mode === 'fork' ? 'fork' : 'rewind', String(childId), sourceSessionId)
-      return restoredText
+      return { childId: String(childId), text: restoredText }
     } catch (error) {
       reservation.abandon()
       throw error

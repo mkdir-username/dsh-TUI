@@ -436,7 +436,7 @@ export function attachDshExtensions(
   let settleManualCompaction!: () => Promise<void>
   let resumeInto!: (sessionId: string, kind: 'resume' | 'agent-view', keepCurrent: boolean) => Promise<ResumeResult>
   let adoptLiveAgent!: (target: Agent) => Promise<ResumeResult>
-  let rewindToNodeAction!: (sessionId: string, seq: number, mode?: 'rewind' | 'fork') => Promise<string | null>
+  let rewindToNodeAction!: (sessionId: string, seq: number | 'tip', mode?: 'rewind' | 'fork') => Promise<{ childId: string; text: string } | null>
 
   // Agent-view is activated after the complete state/action surface exists:
   // no roster callback or persistence continuation can observe an unbound UI.

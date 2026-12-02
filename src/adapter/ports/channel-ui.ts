@@ -576,7 +576,7 @@ export interface ChannelUi {
    * be any family member (adopting a dead branch forks IT at the picked
    * point). Null = refused (the channel notified why).
    */
-  rewindToNode(sessionId: string, seq: number, mode?: 'rewind' | 'fork'): Promise<string | null>
+  rewindToNode(sessionId: string, seq: number | 'tip', mode?: 'rewind' | 'fork'): Promise<{ childId: string; text: string } | null>
   /** `/fork`: fork the current session at its tip into a persisted copy the
    *  user enters via `/resume` — the live session keeps running untouched. */
   forkSession(): Promise<boolean>

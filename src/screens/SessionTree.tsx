@@ -311,15 +311,15 @@ export function SessionTree({
     runAction(async () => {
       setBusy(true)
       try {
-        const text = await channel.rewindToNode(entry.sessionId, entry.seq, mode)
-        if (text === null) {
+        const result = await channel.rewindToNode(entry.sessionId, entry.seq, mode)
+        if (result === null) {
           // The channel notified the transcript (hidden behind this screen),
           // so repeat the refusal on screen and stay put.
           setNotice({ text: t('tree-refused'), tone: 'error' })
           setBusy(false)
           return
         }
-        if (text !== '') onRestoreText(text)
+        if (result.text !== '') onRestoreText(result.text)
         channel.notify(mode === 'fork' ? t('tree-forked') : t('tree-rewound'))
         onClose()
       } catch (error) {
@@ -334,8 +334,8 @@ export function SessionTree({
     runAction(async () => {
       setBusy(true)
       try {
-        const text = await channel.rewindToNode(entry.sessionId, tipSeq, 'rewind')
-        if (text === null) {
+        const result = await channel.rewindToNode(entry.sessionId, tipSeq, 'rewind')
+        if (result === null) {
           setNotice({ text: t('tree-refused'), tone: 'error' })
           setBusy(false)
           return
