@@ -81,6 +81,17 @@ function truncateUtf8(text: string, maxBytes: number): string {
   return out + suffix
 }
 
+/**
+ * `DSH_TUI_TASK_NOTIFICATIONS=off` silences every notice for one process.
+ *
+ * An automated run has no focus reporting, so the default `unfocused` level
+ * would toast the desktop on every turn; a PTY test harness looks exactly like
+ * an unfocused terminal.
+ */
+function silencedByEnv(): boolean {
+  return process.env.DSH_TUI_TASK_NOTIFICATIONS === 'off'
+}
+
 /** Terminal-owned notification transport; never writes to redirected output. */
 export function createTerminalNotifier(stdout: Pick<NodeJS.WriteStream, 'isTTY' | 'write'>) {
   let condition: TaskNotifications = 'unfocused'
@@ -92,7 +103,7 @@ export function createTerminalNotifier(stdout: Pick<NodeJS.WriteStream, 'isTTY' 
       method = nextMethod
     },
     notify(title: string, message = ''): void {
-      if (!stdout.isTTY || condition === 'off' || (condition === 'unfocused' && getTerminalFocused())) return
+      if (silencedByEnv() || !stdout.isTTY || condition === 'off' || (condition === 'unfocused' && getTerminalFocused())) return
       // `windows` is a host transport (the native toast), not a terminal
       // sequence, so this notifier resolves it like `auto` - which is also the
       // resolution off Windows.

@@ -105,6 +105,15 @@ When reviewing PRs, prioritize **introducing no new bugs, making the minimum nec
 4. **Ensure substantive value**: Focus on ineffective code, duplicate logic, pointless file splitting, and tests without meaningful assertions. Do not judge contribution value by line count or commit count, or speculate about contributors' motives.
 5. **Base reviews on evidence**: Report only substantive issues introduced by the PR, identifying the exact location, triggering conditions, and actual impact; prefer minimal fixes. Do not nitpick just to add comments.
 
+## Automated runs must not notify
+
+A PTY test harness looks like an unfocused terminal, so the default
+`taskNotifications: unfocused` level toasts the desktop on every turn. Any
+script, probe or agent that boots the real TUI (including one with a temporary
+workspace) MUST export `DSH_TUI_TASK_NOTIFICATIONS=off`: the notifier ignores
+every level and transport for that process, and a normal user run is unaffected.
+Guard: `bun run verify:notification-killswitch`.
+
 ## Editing this file
 
 `CLAUDE.md` is a symbolic link to `AGENTS.md`; edit the target file. Keep each rule self-contained and link details to authoritative documentation; prefer concise wording as long as clarity is preserved.
