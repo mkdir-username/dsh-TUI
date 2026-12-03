@@ -8,6 +8,9 @@ import { startProcess, records, parseRecord } from '../../process.mjs'
 import { locateDsh } from './locate.mjs'
 
 const manager = fileURLToPath(new URL('./management-plugin.mjs', import.meta.url))
+// 0.2.2-rc.2/rc.3/rc.4 are validated for the in-process host (src/dsh-adapter/contract.ts)
+// but were never exercised against this headless wire, so the gate stays on the lines
+// whose protocol actually ran. Adding one is a wire test, not a list edit.
 const validated = new Set(['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.5'])
 const allowedEvents = new Set(['session', 'status', 'text', 'thinking', 'tool_call', 'tool_result', 'error', 'final'])
 

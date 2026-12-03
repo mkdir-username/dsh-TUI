@@ -153,6 +153,18 @@ test('every validated version passes the contract gate and reports itself', asyn
   }
 })
 
+test('the CLI doc lists exactly the versions the gate accepts', async () => {
+  const doc = await readFile(join(root, 'docs/cli.en.md'), 'utf8')
+  const stated = doc.split('\n').find((row) => row.includes('automation adapter currently validates'))
+  assert.ok(stated, 'docs/cli.en.md states the validated list')
+  const documented = [...stated.matchAll(/\b\d+\.\d+\.\d+-(?:rc|alpha)\.\d+\b/g)].map((match) => match[0]).sort()
+  const source = await readFile(join(root, 'cli/adapters/dsh/index.mjs'), 'utf8')
+  const declared = /const validated = new Set\(\[([^\]]*)\]\)/.exec(source)
+  assert.ok(declared, 'the adapter declares its validated set')
+  const gated = [...declared[1].matchAll(/'([^']+)'/g)].map((match) => match[1]).sort()
+  assert.deepEqual(documented, gated, 'the CLI doc and the gate drifted apart')
+})
+
 test('the CLI contract gate carries the primary upstream line, not only older ones', async () => {
   const contract = await readFile(join(root, 'src/dsh-adapter/contract.ts'), 'utf8')
   const primary = /export const UPSTREAM_VALIDATED_VERSION = '([^']+)'/u.exec(contract)?.[1]
