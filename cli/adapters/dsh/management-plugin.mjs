@@ -9,6 +9,49 @@ const FOLD_CHUNK = 8
 const TAIL_DEFAULT = 20
 const TAIL_MAX = 200
 const TAIL_TEXT_MAX = 500
+const MIN_PREFIX = 4
+
+function codedError(code, message) {
+  return Object.assign(new Error(message), { code })
+}
+
+function missing(wanted) {
+  return codedError('SESSION_NOT_FOUND', `no session matches "${String(wanted ?? '').trim()}"; pass the full id from session_list or a unique prefix`)
+}
+
+/**
+ * The id a caller has in hand is the one the TUI prints (`SDUI_TS · 5f4b3ee1`), so a
+ * prefix is an address. `readSession` matches exactly; resolution happens on the
+ * header page, which is cheap, and an unlisted id still reaches `readSession` unchanged.
+ */
+async function resolveSessionId(query, wanted) {
+  const exact = String(wanted ?? '').trim()
+  if (exact === '') throw missing(exact)
+  let ids
+  try {
+    ids = (await query.listSessions()).map(row => row.header.id)
+  } catch {
+    return exact
+  }
+  if (ids.includes(exact)) return exact
+  const prefixed = ids.filter(id => id.startsWith(exact))
+  if (prefixed.length === 1) return prefixed[0]
+  if (prefixed.length > 1) {
+    throw codedError('SESSION_AMBIGUOUS', `"${exact}" matches ${prefixed.length} sessions (${prefixed.slice(0, 3).map(id => id.slice(0, 8)).join(', ')}); add characters`)
+  }
+  if (exact.length < MIN_PREFIX) throw missing(exact)
+  return exact
+}
+
+async function readSnapshot(query, wanted) {
+  const id = await resolveSessionId(query, wanted)
+  try {
+    return await query.readSession(id)
+  } catch (error) {
+    if (error?.code !== 'SESSION_QUERY_SESSION_NOT_FOUND') throw error
+    throw missing(wanted)
+  }
+}
 
 function service(ctx, key) {
   const value = ctx.get(key)
@@ -83,16 +126,16 @@ function trimmedText(event) {
 
 async function describe(ctx, request) {
   const query = service(ctx, 'sessionQuery')
-  const snapshot = await query.readSession(request.sessionId)
+  const snapshot = await readSnapshot(query, request.sessionId)
   const header = snapshot.session
   const events = snapshot.events ?? []
   const last = events.at(-1)
   const lastTurnEnd = events.findLast(event => event.type === 'turn/end')
   const lastTurnStart = events.findLast(event => event.type === 'turn/start')
-  const owner = ownerOf(readSessionOwners(), request.sessionId)
+  const owner = ownerOf(readSessionOwners(), header.id)
   return {
     sessionId: header.id,
-    title: await latestTitle(query, request.sessionId),
+    title: await latestTitle(query, header.id),
     cwd: header.cwd ?? null,
     createdAt: header.createdAt,
     parentSession: header.parentSession ?? null,
@@ -113,7 +156,7 @@ async function describe(ctx, request) {
 
 async function tail(ctx, request) {
   const query = service(ctx, 'sessionQuery')
-  const snapshot = await query.readSession(request.sessionId)
+  const snapshot = await readSnapshot(query, request.sessionId)
   const events = snapshot.events ?? []
   const limit = Math.min(TAIL_MAX, request.limit ?? TAIL_DEFAULT)
   const rows = events.slice(-limit).map(event => {
@@ -153,13 +196,13 @@ export async function manage(ctx, request) {
       return createSessionFork({
         query,
         persistence: service(ctx, 'sessionPersistence'),
-        sourceId: request.sessionId,
+        sourceId: await resolveSessionId(query, request.sessionId),
         title: request.title,
       })
     }
     if (request.action === 'tail') return tail(ctx, request)
-    if (request.action === 'show') return query.readSession(request.sessionId)
-    if (request.action === 'export') return markdown(await query.readSurface(request.sessionId))
+    if (request.action === 'show') return readSnapshot(query, request.sessionId)
+    if (request.action === 'export') return markdown(await query.readSurface(await resolveSessionId(query, request.sessionId)))
     const rows = (await query.listSessions()).filter(row => request.all || row.header.cwd === request.cwd)
     if (request.action === 'list') {
       const owners = readSessionOwners()
@@ -235,8 +278,11 @@ export function apply(ctx, config) {
       exit(0)
     } catch (error) {
       const code = error.code === 'SESSION_QUERY_SESSION_NOT_FOUND' ? 'SESSION_NOT_FOUND'
-        : ['SESSION_NOT_FOUND', 'PROVIDER_NOT_FOUND', 'CAPABILITY_UNAVAILABLE', 'SESSION_FORK_UNAVAILABLE'].includes(error.code) ? error.code : 'MANAGEMENT_FAILED'
-      process.stdout.write(`${JSON.stringify({ schemaVersion: 1, type: 'error', code, message: 'DSH management operation failed' })}\n`, () => exit(1))
+        : ['SESSION_NOT_FOUND', 'SESSION_AMBIGUOUS', 'PROVIDER_NOT_FOUND', 'CAPABILITY_UNAVAILABLE', 'SESSION_FORK_UNAVAILABLE'].includes(error.code) ? error.code : 'MANAGEMENT_FAILED'
+      // The caller acts on this line: a replaced cause ("operation failed") costs a retry
+      // through session_list, which is exactly the round trip the tool exists to save.
+      const message = typeof error.message === 'string' && error.message !== '' ? error.message : 'DSH management operation failed'
+      process.stdout.write(`${JSON.stringify({ schemaVersion: 1, type: 'error', code, message })}\n`, () => exit(1))
     }
   }
   void run().catch(() => ctx.get('appExit')?.(1))

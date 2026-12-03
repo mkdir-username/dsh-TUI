@@ -57,8 +57,12 @@ export function createDshAdapter({ locate = locateDsh, start = startProcess, dia
         }
         if (event.type === 'status' && event.phase === 'turn_end') completed = event.reason?.kind === 'completed'
         if (event.type === 'error') {
-          const code = ['SESSION_NOT_FOUND', 'PROVIDER_NOT_FOUND', 'CAPABILITY_UNAVAILABLE', 'SESSION_FORK_UNAVAILABLE'].includes(event.code) ? event.code : 'TASK_FAILED'
-          pendingFailure = new CliError(code, 'DSH could not complete the requested operation', code === 'TASK_FAILED' ? 1 : 3)
+          const code = ['SESSION_NOT_FOUND', 'SESSION_AMBIGUOUS', 'PROVIDER_NOT_FOUND', 'CAPABILITY_UNAVAILABLE', 'SESSION_FORK_UNAVAILABLE'].includes(event.code) ? event.code : 'TASK_FAILED'
+          // The management plugin answers the caller, so its cause reaches stdout; a headless
+          // run keeps DSH internals off the record.
+          const detail = request.kind === 'run' ? undefined : event.message
+          const message = typeof detail === 'string' && detail !== '' ? detail : 'DSH could not complete the requested operation'
+          pendingFailure = new CliError(code, message, code === 'TASK_FAILED' ? 1 : 3)
           yield { type: 'error', code, message: pendingFailure.message }
         } else if (event.type === 'final') yield { ...event, ok: request.kind !== 'run' || completed }
         else yield event
