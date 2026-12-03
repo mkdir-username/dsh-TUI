@@ -8,10 +8,10 @@ import { startProcess, records, parseRecord } from '../../process.mjs'
 import { locateDsh } from './locate.mjs'
 
 const manager = fileURLToPath(new URL('./management-plugin.mjs', import.meta.url))
-// 0.2.2-rc.4 was exercised against a real install: the management plugin ran inside
-// that host and answered over this protocol. 0.2.2-rc.2/rc.3 were never installed here,
-// so they stay out until someone actually runs them.
-const validated = new Set(['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.4', '0.2.2-rc.5'])
+// 0.2.2-rc.2/rc.3/rc.4 were each run end to end against a real install: management
+// operations and a live `run` over this protocol. Adding a future line still means
+// installing it and running it once — the version string alone proves nothing.
+const validated = new Set(['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5'])
 const allowedEvents = new Set(['session', 'status', 'text', 'thinking', 'tool_call', 'tool_result', 'error', 'final'])
 
 function requireContract(runtime) {
