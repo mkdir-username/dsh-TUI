@@ -100,5 +100,42 @@ function host(options = {}) {
   assert.equal(writes[0].text, `v${version}`, 'an unreadable runtime reads as current')
 }
 
+// --- the chip identifies the process's own build, even after another publish ---
+
+{
+  const previousRelease = process.env.DSH_RUNTIME_RELEASE
+  const previousBoot = process.env.DSH_RUNTIME_BOOT_ID
+  const previousEntry = process.argv[1]
+  const release = '/tmp/releases/aaaaaaaa-1111-2222-3333-444444444444'
+  process.env.DSH_RUNTIME_RELEASE = release
+  process.env.DSH_RUNTIME_BOOT_ID = 'boot-id'
+  process.argv[1] = `${release}/boot.mjs`
+  const { ctx, writes, dispose } = host()
+  let drift
+  try {
+    mountReleaseChip(ctx, { readDrift: () => drift, intervalMs: 20 })
+    assert.equal(writes[0].text, `v${version}+aaaaaaaa`)
+    assert.match(writes[0].detail, /aaaaaaaa-1111/)
+    drift = { booted: 'aaaaaaaa', current: 'bbbbbbbb' }
+    await new Promise(resolve => setTimeout(resolve, 60))
+    assert.equal(writes[1].text, `⚠️ v${version}+aaaaaaaa`)
+    drift = { booted: 'aaaaaaaa', current: 'cccccccc' }
+    await new Promise(resolve => setTimeout(resolve, 60))
+    assert.match(writes[2].detail, /cccccccc/)
+    process.argv[1] = '/unrelated/standalone.js'
+    const standalone = host()
+    mountReleaseChip(standalone.ctx, { readDrift: () => undefined, intervalMs: 20 })
+    assert.equal(standalone.writes[0].text, `v${version}`)
+    standalone.dispose()
+  } finally {
+    dispose()
+    process.argv[1] = previousEntry
+    if (previousRelease === undefined) delete process.env.DSH_RUNTIME_RELEASE
+    else process.env.DSH_RUNTIME_RELEASE = previousRelease
+    if (previousBoot === undefined) delete process.env.DSH_RUNTIME_BOOT_ID
+    else process.env.DSH_RUNTIME_BOOT_ID = previousBoot
+  }
+}
+
 assert.ok(RELEASE_CHIP_INTERVAL_MS >= 1000, 'the production period is a timer, not a spin')
 console.log('verify-release-chip: ok')

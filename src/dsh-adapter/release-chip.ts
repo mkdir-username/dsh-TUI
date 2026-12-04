@@ -10,9 +10,10 @@
  * @module
  */
 
+import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { installedTuiVersion } from '../update.js'
-import { resolveReleaseDrift, releaseChip, type ReleaseDrift } from './release-drift.js'
+import { resolveReleaseDrift, releaseChip, shortReleaseId, type ReleaseDrift } from './release-drift.js'
 import type { TuiStatusRuntime } from './status.js'
 
 /** The chip's own footer key; another plugin may shadow it, never collide with it. */
@@ -43,7 +44,12 @@ export function mountReleaseChip(
   if (status === undefined || typeof status.setField !== 'function') return
   const readDrift = options.readDrift ?? (() => resolveReleaseDrift())
   const version = installedTuiVersion()
+  const releasePath = process.env.DSH_RUNTIME_RELEASE
+  const booted = process.env.DSH_RUNTIME_BOOT_ID && releasePath && process.argv[1] === join(releasePath, 'boot.mjs')
+    ? shortReleaseId(releasePath)
+    : undefined
   let text: string | undefined
+  let detail: string | undefined
   let dispose: (() => void) | undefined
   let stopped = false
 
@@ -55,9 +61,10 @@ export function mountReleaseChip(
     } catch {
       drift = undefined
     }
-    const chip = releaseChip(version, drift)
-    if (chip?.text === text) return
+    const chip = releaseChip(version, drift, booted)
+    if (chip?.text === text && chip?.detail === detail) return
     text = chip?.text
+    detail = chip?.detail
     const previous = dispose
     dispose = undefined
     if (chip !== undefined) {

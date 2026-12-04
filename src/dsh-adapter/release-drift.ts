@@ -161,13 +161,18 @@ export function resolveReleaseDrift(options: {
  * changes, so a glance answers "am I up to date?" without a settings trip.
  * @param version - the running build's version, or undefined when unreadable.
  * @param drift - the drift pair, or undefined for a current window.
+ * @param booted - immutable release id recorded by the launcher at boot.
  * @returns the chip, or undefined when there is no version to show.
  */
-export function releaseChip(version: string | undefined, drift: ReleaseDrift | undefined): ReleaseChip | undefined {
+export function releaseChip(version: string | undefined, drift: ReleaseDrift | undefined, booted?: string): ReleaseChip | undefined {
   if (version === undefined || version === '') return undefined
-  if (drift === undefined) return { text: `v${version}`, tone: 'dim' }
+  const label = booted ? `v${version}+${booted.slice(0, 8)}` : `v${version}`
+  if (drift === undefined) return {
+    text: label, tone: 'dim',
+    ...(booted ? { detail: `running release ${booted}` } : {}),
+  }
   return {
-    text: `⚠️ v${version}`,
+    text: `⚠️ ${label}`,
     tone: 'warning',
     detail: `running release ${drift.booted}, current release ${drift.current} — /restart loads it`,
   }

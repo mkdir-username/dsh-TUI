@@ -106,4 +106,16 @@ assert.deepEqual(releaseChip('0.0.0', undefined), { text: 'v0.0.0', tone: 'dim' 
   assert.match(chip.detail, /aaaaaaaa.*bbbbbbbb.*\/restart/, 'the detail names both releases and the way out')
 }
 
+{
+  const booted = 'aaaaaaaa-1111-2222-3333-444444444444'
+  assert.deepEqual(releaseChip('0.20.2', undefined, booted), {
+    text: 'v0.20.2+aaaaaaaa', tone: 'dim', detail: `running release ${booted}`,
+  })
+  const chip = releaseChip('0.20.2', { booted, current: 'bbbbbbbb-5555-6666-7777-888888888888' }, booted)
+  assert.equal(chip.text, '⚠️ v0.20.2+aaaaaaaa')
+  assert.match(chip.detail, /aaaaaaaa.*bbbbbbbb.*\/restart/)
+  assert.notEqual(releaseChip('0.20.2', undefined, booted).text,
+    releaseChip('0.20.2', undefined, 'bbbbbbbb-5555-6666-7777-888888888888').text)
+}
+
 console.log('verify-release-drift: ok')
