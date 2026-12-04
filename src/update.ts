@@ -323,6 +323,19 @@ export function installedTuiVersion(): string | undefined {
   return undefined
 }
 
+/** The managed launcher binds the package to the booted release, even after publication. */
+export function runningTuiReleaseId(): string | undefined {
+  const release = process.env.DSH_RUNTIME_RELEASE
+  if (!process.env.DSH_RUNTIME_BOOT_ID || !release || process.argv[1] !== join(release, 'boot.mjs')) return undefined
+  return basename(release)
+}
+
+export function installedTuiDisplayVersion(): string | undefined {
+  const version = installedTuiVersion()
+  const booted = runningTuiReleaseId()
+  return version && booted ? `${version}+${booted.slice(0, 8)}` : version
+}
+
 /**
  * The profile this TUI was booted with (`dsh --profile <name>`), read from
  * the launcher argv the process inherited. dsh sets no profile env var, and

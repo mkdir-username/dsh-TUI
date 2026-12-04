@@ -11,7 +11,7 @@
  */
 import assert from 'node:assert/strict'
 
-import { installedTuiVersion } from '../src/update.ts'
+import { installedTuiVersion, installedTuiDisplayVersion } from '../src/update.ts'
 import { mountReleaseChip, RELEASE_CHIP_KEY, RELEASE_CHIP_INTERVAL_MS } from '../src/dsh-adapter/release-chip.ts'
 
 const version = installedTuiVersion()
@@ -115,6 +115,8 @@ function host(options = {}) {
   try {
     mountReleaseChip(ctx, { readDrift: () => drift, intervalMs: 20 })
     assert.equal(writes[0].text, `v${version}+aaaaaaaa`)
+    assert.equal(installedTuiDisplayVersion(), `${version}+aaaaaaaa`)
+    assert.equal(installedTuiVersion(), version)
     assert.match(writes[0].detail, /aaaaaaaa-1111/)
     drift = { booted: 'aaaaaaaa', current: 'bbbbbbbb' }
     await new Promise(resolve => setTimeout(resolve, 60))
@@ -123,6 +125,7 @@ function host(options = {}) {
     await new Promise(resolve => setTimeout(resolve, 60))
     assert.match(writes[2].detail, /cccccccc/)
     process.argv[1] = '/unrelated/standalone.js'
+    assert.equal(installedTuiDisplayVersion(), version)
     const standalone = host()
     mountReleaseChip(standalone.ctx, { readDrift: () => undefined, intervalMs: 20 })
     assert.equal(standalone.writes[0].text, `v${version}`)
