@@ -1,4 +1,5 @@
 import type { SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
+import { healSessionDriftSources } from './driftSourceRepair.js'
 import { ensureLegacySessionEventTypes } from './sessionLog.js'
 
 interface StoredSession {
@@ -20,6 +21,7 @@ export interface SessionReader {
 
 export async function readPersistedSession(source: SessionReader, id: SessionId): Promise<StoredSession> {
   ensureLegacySessionEventTypes()
+  healSessionDriftSources(String(id))
   if (typeof source.open === 'function') {
     const handle = await source.open(id, 'read')
     try {

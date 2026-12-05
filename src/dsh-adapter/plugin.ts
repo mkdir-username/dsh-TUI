@@ -123,7 +123,7 @@ import { composePreset, filterMinimalPresetTools, resolvePersistedPreset, resolv
 import { createFreshAgent, isUnstoredFreshSession } from './fresh-agent.js'
 import { ensurePackagedPresets } from './packaged-presets.js'
 import { registerBundledPresets } from './bundled-presets.js'
-import { ensureLegacySessionEventTypes, snapshotLiveSessionEvents } from './compat/index.js'
+import { ensureLegacySessionEventTypes, healSessionDriftSources, snapshotLiveSessionEvents } from './compat/index.js'
 import { clearResumeTarget, resumeTargetFromArgv, stripResumeArgs, writeResumeTarget } from '../sessionHistory.js'
 import { cmdlineArgsOf, initialPromptFromCmdlineArgs } from './startup-args.js'
 import { readHomePrefs } from '../homePrefs.js'
@@ -4134,6 +4134,10 @@ async function resolveAgent(
       // strict read path (issue #153) — same seam as the /resume picker,
       // here for the launch-time --resume flow. In-process only.
       ensureLegacySessionEventTypes()
+      const healed = healSessionDriftSources(String(resumeId))
+      if (healed.repaired > 0) {
+        ctx.logger?.info?.(`dsh-tui: healed ${healed.repaired} source-less drift notice(s) before boot resume`)
+      }
       // The resumed session keeps the preset its log records (last
       // `agent-preset/selected` wins over the creation header), never the
       // caller's current preference.
