@@ -451,7 +451,7 @@ interface SessionLogFile {
  * @param sessionId - Session id (directory name under each workspace dir).
  * @returns The log path and encoding, or undefined when absent.
  */
-function findSessionLogFileAnyEncoding(sessionId: string): SessionLogFile | undefined {
+export function findSessionLogFileAnyEncoding(sessionId: string): SessionLogFile | undefined {
   if (!isSafeSessionId(sessionId)) return undefined
   for (const root of sessionsRoots()) {
     let workspaces: string[]
@@ -1075,6 +1075,28 @@ export function readPhysicalHeaderSeedLengthForSession(sessionId: string): numbe
  * @returns Parsed event envelopes, in log order.
  */
 function decodeEvents(buf: Buffer): Record<string, unknown>[] {
+  return readLogLines(buf).map((line) => {
+    const parsed: unknown = JSON.parse(line)
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('session log line is not an event envelope')
+    }
+    return parsed as Record<string, unknown>
+  })
+}
+
+/**
+ * Raw physical lines of a log: every zstd frame in order, frame walk shared
+ * with {@link decodeEvents}. Plaintext is accepted only when the caller asks
+ * for it (the heal path); the strict readers keep aborting on non-zstd bytes.
+ * @param buf - Raw file bytes.
+ * @param allowPlaintext - Accept a non-zstd body as plain jsonl lines.
+ * @returns Non-empty physical lines, in log order.
+ */
+export function readLogLines(buf: Buffer, allowPlaintext = false): string[] {
+  if (buf.length === 0) throw new Error('no zstd frame found')
+  if (allowPlaintext && (buf.length < 4 || buf.readUInt32LE(0) !== ZSTD_MAGIC)) {
+    return buf.toString('utf8').split('\n').filter((line) => line.length > 0)
+  }
   const offsets: number[] = []
   for (let i = 0; i + 4 <= buf.length; i++) {
     if (buf.readUInt32LE(i) === ZSTD_MAGIC) offsets.push(i)
@@ -1082,17 +1104,9 @@ function decodeEvents(buf: Buffer): Record<string, unknown>[] {
   if (offsets.length === 0) throw new Error('no zstd frame found')
   return offsets.flatMap((start, i) => {
     const end = i + 1 < offsets.length ? offsets[i + 1]! : buf.length
-    const text = zstdDecompressSync(buf.subarray(start, end)).toString('utf8')
-    return text
+    return zstdDecompressSync(buf.subarray(start, end)).toString('utf8')
       .split('\n')
       .filter((line) => line.length > 0)
-      .map((line) => {
-        const parsed: unknown = JSON.parse(line)
-        if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          throw new Error('session log line is not an event envelope')
-        }
-        return parsed as Record<string, unknown>
-      })
   })
 }
 

@@ -4,16 +4,16 @@
  * the v4 reader admits only producer-owned sources. The repair stamps the
  * missing source on exactly those rows; this probe pins what it may touch.
  *
- * Run with: node scripts/verify-drift-source-repair.mjs
+ * Run with: node --import tsx/esm scripts/verify-drift-source-repair.mjs
  */
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
 import { assertV4RowAdmission } from '@deepseek-ai/dsh-session-format-v3-to-v4'
-import { scanDriftSources, repairDriftSources } from './repair-drift-source.mjs'
+import { scanDriftSourcesInLog as scanDriftSources, repairDriftSourcesInLog as repairDriftSources, healSessionDriftSources } from '../src/dsh-adapter/compat/driftSourceRepair.ts'
 
 const DRIFT_TEXT = '## Release drift — MUST\n\nThis session\'s process booted runtime release `a`; `~/.dsh/runtime/current` is `b`.'
 
@@ -31,11 +31,10 @@ const rows = [cleanUser, poisonedDrift, cleanSpliced, foreignSourceless]
 const dir = mkdtempSync(join(tmpdir(), 'drift-repair-'))
 const log = join(dir, 'session.v4.jsonl.zstd')
 const plain = rows.map(row => JSON.stringify(row)).join('\n') + '\n'
-const compress = spawnSync('zstd', ['-q', '-f', '-o', log, '-'], { input: plain })
-assert.equal(compress.status, 0, 'the fixture log compresses')
+writeFileSync(log, zstdCompressSync(Buffer.from(plain)))
 const original = readFileSync(log)
 
-const decompress = path => spawnSync('zstd', ['-dc', path], { maxBuffer: 1 << 30 }).stdout.toString('utf8')
+const decompress = path => zstdDecompressSync(readFileSync(path)).toString('utf8')
 const strictSourceOk = m => {
   const s = m.source
   return !!s && typeof s === 'object' && typeof s.kind === 'string' && s.kind.length > 0 && s.kind !== 'plugin'
@@ -83,14 +82,68 @@ const strictSourceOk = m => {
 {
   const live = join(dir, 'live')
   const liveLog = join(live, 'session.v4.jsonl.zstd')
-  spawnSync('mkdir', ['-p', live])
+  mkdirSync(live, { recursive: true })
   writeFileSync(join(live, 'session.lock'), 'pid 424242\n')
-  const compressLive = spawnSync('zstd', ['-q', '-f', '-o', liveLog, '-'], { input: plain })
-  assert.equal(compressLive.status, 0)
+  writeFileSync(liveLog, zstdCompressSync(Buffer.from(plain)))
   const result = repairDriftSources(liveLog)
   assert.equal(result.repaired, 0, 'a non-empty lock means a live owner: no rewrite')
   assert.deepEqual(readFileSync(liveLog), original, 'the owned log keeps its bytes')
   assert.deepEqual(readdirSync(live).sort(), ['session.lock', 'session.v4.jsonl.zstd'], 'no backup appears for an owned log')
+}
+
+// --- sessionId layout: heal находит журнал сам ------------------------------
+
+{
+  const home = mkdtempSync(join(tmpdir(), 'drift-repair-home-'))
+  process.env.DSH_HOME = home
+  const sid = '11111111-2222-3333-4444-555555555555'
+  const sdir = join(home, 'sessions', 'ws', sid)
+  mkdirSync(sdir, { recursive: true })
+  const slog = join(sdir, 'session.v4.jsonl.zstd')
+  writeFileSync(slog, zstdCompressSync(Buffer.from(plain)))
+  writeFileSync(join(sdir, 'session.lock'), '')
+  const found = healSessionDriftSources(sid)
+  assert.equal(found.repaired, 1, 'heal locates the log by session id alone')
+  assert.deepEqual(scanDriftSources(slog), [], 'and the located log is clean afterwards')
+  delete process.env.DSH_HOME
+}
+
+// --- plaintext encoding survives --------------------------------------------
+
+{
+  const plainLog = join(dir, 'plain.jsonl')
+  writeFileSync(plainLog, plain)
+  const result = repairDriftSources(plainLog)
+  assert.equal(result.repaired, 1)
+  assert.ok(readFileSync(plainLog, 'utf8').startsWith('{'), 'plaintext stays plaintext')
+  assert.deepEqual(scanDriftSources(plainLog), [])
+}
+
+// --- multi-frame zstd keeps every frame's rows -------------------------------
+
+{
+  const frameLog = join(dir, 'frames.jsonl.zstd')
+  const half = Math.ceil(rows.length / 2)
+  const part = rs => rs.map(r => JSON.stringify(r)).join('\n') + '\n'
+  const f1 = zstdCompressSync(Buffer.from(part(rows.slice(0, half))))
+  const f2 = zstdCompressSync(Buffer.from(part(rows.slice(half))))
+  writeFileSync(frameLog, Buffer.concat([f1, f2]))
+  const result = repairDriftSources(frameLog)
+  assert.equal(result.repaired, 1)
+  const lines = decompress(frameLog).split('\n').filter(l => l !== '')
+  assert.equal(lines.length, rows.length, 'every frame row survives the rewrite')
+}
+
+// --- torn final frame: heal is a no-op, never the first thrower -------------
+
+{
+  const tornLog = join(dir, 'torn.jsonl.zstd')
+  const full = zstdCompressSync(Buffer.from(plain))
+  writeFileSync(tornLog, full.subarray(0, Math.floor(full.length / 2)))
+  const before = readFileSync(tornLog)
+  const result = repairDriftSources(tornLog)
+  assert.equal(result.repaired, 0, 'a torn log is not rewritten')
+  assert.deepEqual(readFileSync(tornLog), before, 'a torn log keeps its bytes')
 }
 
 console.log('verify-drift-source-repair: ok')
