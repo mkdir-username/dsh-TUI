@@ -504,7 +504,7 @@ function* fileChunks(fd: number): Generator<Buffer, void, undefined> {
  * @param chunks - Raw file bytes, in order.
  * @yields Each frame's original compressed byte span, in log order.
  */
-function* zstdFrames(chunks: Iterable<Buffer>): Generator<Buffer, void, undefined> {
+export function* zstdFrames(chunks: Iterable<Buffer>): Generator<Buffer, void, undefined> {
   const stream = chunks[Symbol.iterator]()
   let current: Buffer | null = null
   let pos = 0

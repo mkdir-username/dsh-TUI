@@ -20,7 +20,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = join(dir, entry.name)
         if (entry.isDirectory()) walk(path)
-        else if (entry.name === 'session.v4.jsonl.zstd') paths.push(path)
+        else if (/^session(\.v[1-9][0-9]*)?\.jsonl(\.zstd)?$/.test(entry.name)) paths.push(path)
       }
     }
     walk(join(homedir(), '.dsh', 'sessions'))
@@ -31,6 +31,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (found.length > 0) console.log(`${path}: ${found.map(f => `seq=${f.seq}[${f.index}]`).join(' ')}`)
       continue
     }
-    console.log(`${path}: ${JSON.stringify(repairDriftSourcesInLog(path))}`)
+    console.log(`${path}: ${JSON.stringify(await repairDriftSourcesInLog(path))}`)
   }
 }

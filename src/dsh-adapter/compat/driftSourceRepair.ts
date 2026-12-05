@@ -4,15 +4,20 @@
  * producer-owned sources, so a log carrying such a row cannot resume on any
  * release; every disk-read door heals before the core read. Only rows with
  * the drift signature are rewritten; the pre-repair log is kept beside it.
- * An undecodable log is left alone: heal must never be the first thrower.
+ * The rewrite holds the session's kernel write lease (the core flocks an
+ * always-empty session.lock, so file size is not ownership) and skips on
+ * contention; an undecodable log is left alone — heal must never be the
+ * first thrower, and never rewrite under an active writer.
  * @module
  */
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { open } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { zstdCompressSync } from 'node:zlib'
-import { findSessionLogFileAnyEncoding, readLogLines } from './sessionLog.js'
+import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
+import { RELEASE_DRIFT_HEADING } from '../release-drift.js'
+import { findSessionLogFileAnyEncoding, zstdFrames } from './sessionLog.js'
 
-const DRIFT_PREFIX = '## Release drift — MUST'
 const BACKUP_SUFFIX = '.bak-drift-repair'
 const ZSTD_MAGIC = 0xfd2fb528
 
@@ -33,7 +38,7 @@ const isDriftMessage = (message: unknown): boolean => {
   const m = message as { role?: unknown; content?: unknown }
   if (m.role !== 'user' || !Array.isArray(m.content)) return false
   const block = m.content[0] as { type?: unknown; text?: unknown } | undefined
-  return block?.type === 'text' && typeof block.text === 'string' && block.text.startsWith(DRIFT_PREFIX)
+  return block?.type === 'text' && typeof block.text === 'string' && block.text.startsWith(RELEASE_DRIFT_HEADING)
 }
 
 const driftSlots = (row: Record<string, unknown>): { message: Record<string, unknown>; index: number }[] => {
@@ -46,36 +51,8 @@ const driftSlots = (row: Record<string, unknown>): { message: Record<string, unk
       slot.message !== null && typeof slot.message === 'object')
 }
 
-const logLines = (log: string): string[] | undefined => {
-  try { return readLogLines(readFileSync(log), true) } catch { return undefined }
-}
-
-/** Source-less drift notices in one log, as {seq, index} per inserted slot. */
-export function scanDriftSourcesInLog(log: string): { seq: number; index: number }[] {
-  const found: { seq: number; index: number }[] = []
-  for (const line of logLines(log) ?? []) {
-    if (!line.includes('agent/inbox/spliced')) continue
-    let row: unknown
-    try { row = JSON.parse(line) } catch { continue }
-    if (row === null || typeof row !== 'object') continue
-    const envelope = row as Record<string, unknown>
-    for (const { message, index } of driftSlots(envelope)) {
-      if (isDriftMessage(message) && !validSource(message['source'])) {
-        found.push({ seq: envelope['seq'] as number, index })
-      }
-    }
-  }
-  return found
-}
-
-/** Rewrite only the source-less drift rows; live owner or torn log blocks it. */
-export function repairDriftSourcesInLog(log: string): DriftHealResult {
-  const lock = join(dirname(log), 'session.lock')
-  if (existsSync(lock) && statSync(lock).size > 0) return { repaired: 0, skipped: 'live owner' }
-  const buf = readFileSync(log)
-  const lines = logLines(log)
-  if (lines === undefined) return { repaired: 0, skipped: 'undecodable' }
-  const compressed = buf.length >= 4 && buf.readUInt32LE(0) === ZSTD_MAGIC
+/** Stamp the producer on source-less drift rows; returns the rewritten lines. */
+const rewriteLines = (lines: readonly string[]): { out: string[]; repaired: number } => {
   let repaired = 0
   const out = lines.map(line => {
     if (!line.includes('agent/inbox/spliced')) return line
@@ -93,21 +70,117 @@ export function repairDriftSourcesInLog(log: string): DriftHealResult {
     }
     return touched ? JSON.stringify(envelope) : line
   })
-  if (repaired === 0) return { repaired: 0 }
-  const backup = log + BACKUP_SUFFIX
-  if (!existsSync(backup)) writeFileSync(backup, buf)
-  const staged = log + '.tmp-drift-repair'
-  const body = Buffer.from(out.join('\n') + '\n')
-  writeFileSync(staged, compressed ? zstdCompressSync(body) : body)
-  renameSync(staged, log)
-  return { repaired, backup }
+  return { out, repaired }
+}
+
+/** Physical lines per frame; a plaintext body drops its unterminated tail. */
+const physicalLines = (buf: Buffer): { frames: Buffer[]; plaintext?: string[] } => {
+  if (buf.length >= 4 && buf.readUInt32LE(0) === ZSTD_MAGIC) {
+    return { frames: [...zstdFrames([buf])] }
+  }
+  const text = buf.toString('utf8')
+  const segments = text.split('\n')
+  if (!text.endsWith('\n')) segments.pop()
+  return { frames: [], plaintext: segments.filter(line => line.length > 0) }
+}
+
+type Guard = { readonly held: true; readonly close: () => Promise<void> } | { readonly held: false; readonly reason: string }
+
+/**
+ * The session directory's kernel write lease, the same flock the core writer
+ * holds. Resolved from the persistence package's tree so the addon matches
+ * the installed core; unavailable addon or win32 means "cannot prove free".
+ */
+async function lockGuard(dir: string): Promise<Guard> {
+  if (process.platform === 'win32') return { held: false, reason: 'lock unavailable' }
+  let handle: Awaited<ReturnType<typeof open>> | undefined
+  try {
+    const anchor = createRequire(import.meta.url).resolve('@deepseek-ai/dsh-session-persistence-jsonl')
+    const flockPath = createRequire(anchor).resolve('@deepseek-ai/node-addon-system/flock')
+    const { tryLockExclusive } = await import(flockPath) as { tryLockExclusive(fd: number): Promise<void> }
+    handle = await open(join(dir, 'session.lock'), 'w')
+    try {
+      await tryLockExclusive(handle.fd)
+    } catch {
+      await handle.close()
+      return { held: false, reason: 'live owner' }
+    }
+    const held = handle
+    return { held: true, close: () => held.close() }
+  } catch {
+    if (handle !== undefined) await handle.close().catch(() => undefined)
+    return { held: false, reason: 'lock unavailable' }
+  }
+}
+
+/** Source-less drift notices in one log, as {seq, index} per inserted slot. */
+export function scanDriftSourcesInLog(log: string): { seq: number; index: number }[] {
+  const found: { seq: number; index: number }[] = []
+  let parts: { frames: Buffer[]; plaintext?: string[] }
+  try { parts = physicalLines(readFileSync(log)) } catch { return found }
+  const lineSets = parts.plaintext !== undefined
+    ? [parts.plaintext]
+    : parts.frames.map(frame => zstdDecompressSync(frame).toString('utf8').split('\n').filter(line => line.length > 0))
+  for (const lines of lineSets) {
+    for (const line of lines) {
+      if (!line.includes('agent/inbox/spliced')) continue
+      let row: unknown
+      try { row = JSON.parse(line) } catch { continue }
+      if (row === null || typeof row !== 'object') continue
+      const envelope = row as Record<string, unknown>
+      for (const { message, index } of driftSlots(envelope)) {
+        if (isDriftMessage(message) && !validSource(message['source'])) {
+          found.push({ seq: envelope['seq'] as number, index })
+        }
+      }
+    }
+  }
+  return found
+}
+
+/** Rewrite only the source-less drift rows, under the kernel write lease. */
+export async function repairDriftSourcesInLog(log: string): Promise<DriftHealResult> {
+  const guard = await lockGuard(dirname(log))
+  if (!guard.held) return { repaired: 0, skipped: guard.reason }
+  try {
+    const buf = readFileSync(log)
+    let parts: { frames: Buffer[]; plaintext?: string[] }
+    try { parts = physicalLines(buf) } catch { return { repaired: 0, skipped: 'undecodable' }
+    }
+    let repaired = 0
+    const chunks: Buffer[] = []
+    if (parts.plaintext !== undefined) {
+      const { out, repaired: n } = rewriteLines(parts.plaintext)
+      repaired = n
+      if (repaired > 0) chunks.push(Buffer.from(out.join('\n') + '\n'))
+    } else {
+      for (const frame of parts.frames) {
+        const text = zstdDecompressSync(frame).toString('utf8')
+        const lines = text.split('\n').filter(line => line.length > 0)
+        const { out, repaired: n } = rewriteLines(lines)
+        repaired += n
+        // Frame boundaries survive: the bounded reader caps per-frame output.
+        const body = out.join('\n') + (text.endsWith('\n') ? '\n' : '')
+        chunks.push(zstdCompressSync(Buffer.from(body)))
+      }
+    }
+    if (repaired === 0) return { repaired: 0 }
+    const backup = log + BACKUP_SUFFIX
+    if (!existsSync(backup)) writeFileSync(backup, buf)
+    const staged = log + '.tmp-drift-repair'
+    writeFileSync(staged, Buffer.concat(chunks))
+    renameSync(staged, log)
+    return { repaired, backup }
+  } finally {
+    await guard.close()
+  }
 }
 
 /** Heal one session's located log (any encoding); absent or torn log is a no-op. */
-export function healSessionDriftSources(sessionId: string): DriftHealResult {
+export async function healSessionDriftSources(sessionId: string): Promise<DriftHealResult> {
   try {
     const file = findSessionLogFileAnyEncoding(sessionId)
     if (file === undefined) return { repaired: 0 }
-    return repairDriftSourcesInLog(file.path)
+    return await repairDriftSourcesInLog(file.path)
   } catch { return { repaired: 0 } }
 }

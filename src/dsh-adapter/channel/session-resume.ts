@@ -181,7 +181,7 @@ export function createSessionResumeActions(
         return { ok: false, reason: 'unavailable' }
       }
       ensureLegacySessionEventTypes()
-      const healed = healSessionDriftSources(sessionId)
+      const healed = await healSessionDriftSources(sessionId)
       if (healed.repaired > 0) {
         deps.notify(t('resume-drift-healed', { count: healed.repaired }), { color: 'warning', timeoutMs: 8000 })
       }

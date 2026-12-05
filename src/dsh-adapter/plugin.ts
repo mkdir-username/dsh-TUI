@@ -4134,7 +4134,7 @@ async function resolveAgent(
       // strict read path (issue #153) — same seam as the /resume picker,
       // here for the launch-time --resume flow. In-process only.
       ensureLegacySessionEventTypes()
-      const healed = healSessionDriftSources(String(resumeId))
+      const healed = await healSessionDriftSources(String(resumeId))
       if (healed.repaired > 0) {
         ctx.logger?.info?.(`dsh-tui: healed ${healed.repaired} source-less drift notice(s) before boot resume`)
       }

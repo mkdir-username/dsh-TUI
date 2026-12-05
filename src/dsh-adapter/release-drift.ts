@@ -197,6 +197,9 @@ export function releaseDriftSummary(drift: ReleaseDrift): string {
   return `running release ${drift.booted}, current release ${drift.current}`
 }
 
+/** The notice heading; the healer matches rows by this exact signature. */
+export const RELEASE_DRIFT_HEADING = '## Release drift — MUST'
+
 /**
  * The per-turn instruction for a window that is behind.
  *
@@ -208,7 +211,7 @@ export function releaseDriftSummary(drift: ReleaseDrift): string {
  */
 export function releaseRestartPrompt(drift: ReleaseDrift): string {
   return [
-    '## Release drift — MUST',
+    RELEASE_DRIFT_HEADING,
     '',
     `This session's process booted runtime release \`${drift.booted}\`; \`~/.dsh/runtime/current\` is \`${drift.current}\`.`,
     'Everything patched into the runtime after the booted release is missing from this window, so a fix that is',

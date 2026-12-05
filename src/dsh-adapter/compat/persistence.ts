@@ -21,7 +21,7 @@ export interface SessionReader {
 
 export async function readPersistedSession(source: SessionReader, id: SessionId): Promise<StoredSession> {
   ensureLegacySessionEventTypes()
-  healSessionDriftSources(String(id))
+  await healSessionDriftSources(String(id))
   if (typeof source.open === 'function') {
     const handle = await source.open(id, 'read')
     try {

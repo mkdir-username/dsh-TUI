@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
 import { assertV4RowAdmission } from '@deepseek-ai/dsh-session-format-v3-to-v4'
+import { SessionWriteLease } from '@deepseek-ai/dsh-session-persistence-jsonl/src/lease.ts'
 import { scanDriftSourcesInLog as scanDriftSources, repairDriftSourcesInLog as repairDriftSources, healSessionDriftSources } from '../src/dsh-adapter/compat/driftSourceRepair.ts'
 
 const DRIFT_TEXT = '## Release drift — MUST\n\nThis session\'s process booted runtime release `a`; `~/.dsh/runtime/current` is `b`.'
@@ -50,7 +51,7 @@ const strictSourceOk = m => {
 // --- the repair stamps the producer and nothing else -------------------------
 
 {
-  const result = repairDriftSources(log)
+  const result = await repairDriftSources(log)
   assert.equal(result.repaired, 1, 'exactly the drift row is repaired')
   const lines = decompress(log).split('\n').filter(line => line !== '')
   assert.equal(lines.length, rows.length, 'no row is added or dropped')
@@ -71,7 +72,7 @@ const strictSourceOk = m => {
 
 {
   const before = readFileSync(log)
-  const result = repairDriftSources(log)
+  const result = await repairDriftSources(log)
   assert.equal(result.repaired, 0, 'an already repaired log is not rewritten')
   assert.deepEqual(readFileSync(log), before, 'and its bytes stay put')
   assert.deepEqual(scanDriftSources(log), [], 'the scan agrees the log is clean')
@@ -83,12 +84,17 @@ const strictSourceOk = m => {
   const live = join(dir, 'live')
   const liveLog = join(live, 'session.v4.jsonl.zstd')
   mkdirSync(live, { recursive: true })
-  writeFileSync(join(live, 'session.lock'), 'pid 424242\n')
   writeFileSync(liveLog, zstdCompressSync(Buffer.from(plain)))
-  const result = repairDriftSources(liveLog)
-  assert.equal(result.repaired, 0, 'a non-empty lock means a live owner: no rewrite')
-  assert.deepEqual(readFileSync(liveLog), original, 'the owned log keeps its bytes')
-  assert.deepEqual(readdirSync(live).sort(), ['session.lock', 'session.v4.jsonl.zstd'], 'no backup appears for an owned log')
+  // The core lease flocks an ALWAYS-EMPTY session.lock: size is not ownership.
+  const lease = await SessionWriteLease.acquire(live, 'live-session')
+  try {
+    const result = await repairDriftSources(liveLog)
+    assert.equal(result.repaired, 0, 'a held kernel lease means a live owner: no rewrite')
+    assert.deepEqual(readFileSync(liveLog), original, 'the owned log keeps its bytes')
+    assert.deepEqual(readdirSync(live).sort(), ['session.lock', 'session.v4.jsonl.zstd'], 'no backup appears for an owned log')
+  } finally { await lease.release() }
+  const after = await repairDriftSources(liveLog)
+  assert.equal(after.repaired, 1, 'once the lease is released the heal proceeds')
 }
 
 // --- sessionId layout: heal находит журнал сам ------------------------------
@@ -102,7 +108,7 @@ const strictSourceOk = m => {
   const slog = join(sdir, 'session.v4.jsonl.zstd')
   writeFileSync(slog, zstdCompressSync(Buffer.from(plain)))
   writeFileSync(join(sdir, 'session.lock'), '')
-  const found = healSessionDriftSources(sid)
+  const found = await healSessionDriftSources(sid)
   assert.equal(found.repaired, 1, 'heal locates the log by session id alone')
   assert.deepEqual(scanDriftSources(slog), [], 'and the located log is clean afterwards')
   delete process.env.DSH_HOME
@@ -113,7 +119,7 @@ const strictSourceOk = m => {
 {
   const plainLog = join(dir, 'plain.jsonl')
   writeFileSync(plainLog, plain)
-  const result = repairDriftSources(plainLog)
+  const result = await repairDriftSources(plainLog)
   assert.equal(result.repaired, 1)
   assert.ok(readFileSync(plainLog, 'utf8').startsWith('{'), 'plaintext stays plaintext')
   assert.deepEqual(scanDriftSources(plainLog), [])
@@ -128,10 +134,28 @@ const strictSourceOk = m => {
   const f1 = zstdCompressSync(Buffer.from(part(rows.slice(0, half))))
   const f2 = zstdCompressSync(Buffer.from(part(rows.slice(half))))
   writeFileSync(frameLog, Buffer.concat([f1, f2]))
-  const result = repairDriftSources(frameLog)
+  const result = await repairDriftSources(frameLog)
   assert.equal(result.repaired, 1)
   const lines = decompress(frameLog).split('\n').filter(l => l !== '')
   assert.equal(lines.length, rows.length, 'every frame row survives the rewrite')
+  const frameCount = buf => {
+    let n = 0
+    for (let i = 0; i + 4 <= buf.length; i++) if (buf.readUInt32LE(i) === 0xfd2fb528) n += 1
+    return n
+  }
+  assert.equal(frameCount(readFileSync(frameLog)), 2, 'frame boundaries survive: the bounded reader caps per-frame output')
+}
+
+// --- torn plaintext tail is not committed ------------------------------------
+
+{
+  const tornPlain = join(dir, 'torn-plain.jsonl')
+  writeFileSync(tornPlain, plain + '{"type":"user/message","seq":9')
+  const result = await repairDriftSources(tornPlain)
+  assert.equal(result.repaired, 1, 'the committed poisoned row is healed')
+  const text = readFileSync(tornPlain, 'utf8')
+  assert.ok(text.endsWith('\n'), 'the rewrite is newline-terminated')
+  assert.equal(text.split('\n').filter(l => l !== '').length, rows.length, 'the unterminated partial record is dropped, not committed')
 }
 
 // --- torn final frame: heal is a no-op, never the first thrower -------------
@@ -141,7 +165,7 @@ const strictSourceOk = m => {
   const full = zstdCompressSync(Buffer.from(plain))
   writeFileSync(tornLog, full.subarray(0, Math.floor(full.length / 2)))
   const before = readFileSync(tornLog)
-  const result = repairDriftSources(tornLog)
+  const result = await repairDriftSources(tornLog)
   assert.equal(result.repaired, 0, 'a torn log is not rewritten')
   assert.deepEqual(readFileSync(tornLog), before, 'a torn log keeps its bytes')
 }
