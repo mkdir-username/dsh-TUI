@@ -324,6 +324,10 @@ const dict = {
     zh: '已分叉 · {{command}}',
     en: 'forked · {{command}}',
   },
+  // The toast shares one row with the prompt, and an entry command can be wider
+  // than that row. A cut command reads as a broken fork, so the report names the
+  // in-TUI entry instead — it enters the same copy without leaving the terminal.
+  'fork-done-inline': { en: 'forked · /resume {{id}}' },
   // A fork of a session that holds no conversation keeps NO log until its own
   // first real event (the fresh-session deferral), so there is no artifact a
   // resume command could enter. This notice says that instead of printing a

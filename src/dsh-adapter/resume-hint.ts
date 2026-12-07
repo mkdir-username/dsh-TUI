@@ -38,6 +38,20 @@ export const LAUNCHER_ENV = 'DSH_LAUNCHER'
  * resolves it back to this exact session. A long first-prompt title is not a
  * name anyone recognizes, so it keeps the id form.
  */
+/**
+ * The command that starts a release installed under `~/.dsh/runtime`.
+ *
+ * Such a process has no source tree: `dsh --config cordis.yml` dies there with
+ * "profile is required". The launcher script that owns `runtime/current` is the
+ * one entry both a checkout install and a managed one leave installed.
+ */
+function managedEntry(): string | undefined {
+  const install = (process.env['DSH_INSTALL_DIR'] ?? '').trim().replace(/\\/g, '/')
+  return /\/\.dsh\/runtime\/(?:releases\/[^/]+\/|current\/)/.test(install)
+    ? 'node ~/.dsh/bin/dsh-runtime.mjs run'
+    : undefined
+}
+
 export function resumeCommand(profile: string | undefined, sessionId: string, pref: ModelPref | undefined = readModelPref(), title?: string): string {
   if (process.platform === 'win32') return `dsh-tui --resume ${sessionId}`
   const launcher = (process.env[LAUNCHER_ENV] ?? '').trim()
@@ -50,7 +64,7 @@ export function resumeCommand(profile: string | undefined, sessionId: string, pr
     if (command === 'ds' && name !== undefined) return `${launcher} -r ${posixQuote(name)}`
     return `DSH_TUI_RESUME_SESSION=${sessionId} ${launcher}`
   }
-  const boot = profile === undefined ? 'dsh --config cordis.yml' : `dsh --profile ${profile}`
+  const boot = profile === undefined ? managedEntry() ?? 'dsh --config cordis.yml' : `dsh --profile ${profile}`
   // The bare composition mounts no configurable providers; naming it for a
   // session on a launcher route would be a promise this launch cannot keep.
   const caution = pref === undefined || pref.provider === DEFAULT_MODEL_ROUTE.provider

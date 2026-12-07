@@ -26,6 +26,9 @@ type ForkState = Pick<ChannelState, 'working' | 'cwd' | 'provider' | 'model' | '
 /** Resolution is cached-then-local on purpose: the global catalog reads every log (minutes). */
 const LOCAL_LIST_TIMEOUT_MS = 5000
 
+/** The prompt row the report shares: 80 columns minus the input insets. */
+const NOTICE_COLUMNS = 77
+
 /** What a fork copies: one session's identity, recorded settings and log prefix. */
 interface ForkSource {
   readonly sessionId: SessionId
@@ -270,9 +273,14 @@ export function createForkSessionAction(
     // No title is passed: `ds -r <name>` would put a user-typed name back into
     // the one line that must stay short enough to render under the prompt.
     const command = resumeCommand(resolveDshProfileName(), String(childId))
+    const report = t('fork-done', { command })
+    // A command wider than the prompt row is not printed half-cut: the in-TUI
+    // entry names the same copy and always fits.
     deps.notify(cutHoldsNoConversation
       ? t('fork-done-unstored')
-      : t('fork-done', { command }), { timeoutMs: 8000 })
+      : [...report].length <= NOTICE_COLUMNS
+        ? report
+        : t('fork-done-inline', { id: String(childId).slice(0, 8) }), { timeoutMs: 8000 })
     return true
   }
 }

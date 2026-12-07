@@ -256,6 +256,42 @@ try {
   assert.equal(await forkPartial('named fork source'), false, 'a name is not resolved from a partially read catalog')
   assert.equal(incompleteNotices[0], t('fork-session-incomplete'), 'and the user is told to retry rather than given a guess')
 
+  // A command wider than the prompt row is not printed half-cut: the in-TUI
+  // entry says the same thing in 28 cells, and a truncated command reads as a
+  // broken fork — the incident this gate exists for.
+  delete process.env.DSH_LAUNCHER
+  const checkedOut = process.env.DSH_INSTALL_DIR
+  process.env.DSH_INSTALL_DIR = '/Users/x/.dsh/runtime/releases/r1/packages/fs/x/node_modules/@deepseek-ai/dsh'
+  const managedNotices: string[] = []
+  const managedChildren: AgentHandle[] = []
+  const forkManaged = createForkSessionAction(
+    ctx,
+    { working: false, cwd: root, provider: 'scripted', model: 'scripted', sessionTitle: 'current' },
+    {
+      owner: { current: () => true },
+      settleCompaction: async () => {},
+      notify: text => { managedNotices.push(text) },
+      source: () => current.agent.session,
+      createDetachedHandle: async create => {
+        const handle = await create()
+        managedChildren.push(handle)
+        return { handle, release: async () => {} }
+      },
+      listSessions: async () => [listedRow(sourceId, 'Named fork source', 100, 10)],
+    },
+  )
+  assert.equal(await forkManaged('named fork source'), true, 'a fork still happens without a launcher name')
+  await ctx.sessions.flush(managedChildren[0]!.agent.session)
+  const managedId = String(managedChildren[0]!.agent.session.id)
+  assert.equal(
+    managedNotices[0],
+    `forked · /resume ${managedId.slice(0, 8)}`,
+    'and the report falls back to the in-TUI entry rather than a command cut by the row',
+  )
+  assert.ok(stringWidth(managedNotices[0]!) <= 77, `the fallback fits 80 columns (got ${stringWidth(managedNotices[0]!)} cells)`)
+  if (checkedOut === undefined) delete process.env.DSH_INSTALL_DIR
+  else process.env.DSH_INSTALL_DIR = checkedOut
+
   assert.equal(await fork(''), false, 'an empty name forks nothing')
   assert.equal(await fork('no such session'), false, 'an unknown name forks nothing')
   console.log('PASS /fork "<name>": copies a stored session without touching it, and the copy resumes')

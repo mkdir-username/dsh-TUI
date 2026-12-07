@@ -69,10 +69,26 @@ try {
   // 2. No launcher + a route the bare composition cannot mount: the hint keeps
   //    the composition but must say the route has to be supplied.
   delete process.env[LAUNCHER_ENV]
+  const checkedOut = process.env.DSH_INSTALL_DIR
+  process.env.DSH_INSTALL_DIR = '/Users/x/dev/dsh/node_modules/@deepseek-ai/dsh'
   const bare = resumeCommand(undefined, SESSION, OLLAMA)
   check('bare composition stays the fallback', bare.startsWith(`DSH_TUI_RESUME_SESSION=${SESSION} dsh --config cordis.yml`), bare)
   check('foreign route is called out by name', bare.includes('ollama'), bare)
   check('the user is told to reuse their own command', /same command/.test(bare), bare)
+
+  // 2b. A managed release has no source tree to boot: `--config cordis.yml` dies
+  //     there with "profile is required", so the hint names the launcher script
+  //     that owns `runtime/current` instead. Field evidence 2026-12-08: a `/fork`
+  //     copy printed the dead form and read as "the fork did nothing".
+  process.env.DSH_INSTALL_DIR = '/Users/x/.dsh/runtime/releases/r1/packages/fs/x/node_modules/@deepseek-ai/dsh'
+  const managed = resumeCommand(undefined, SESSION, DEEPSEEK)
+  check(
+    'a managed release is entered through the launcher script',
+    managed === `DSH_TUI_RESUME_SESSION=${SESSION} node ~/.dsh/bin/dsh-runtime.mjs run`,
+    managed,
+  )
+  if (checkedOut === undefined) delete process.env.DSH_INSTALL_DIR
+  else process.env.DSH_INSTALL_DIR = checkedOut
 
   // 3. A default-route preference keeps the hint short — no new noise.
   const plain = resumeCommand('dsh-tui', SESSION, DEEPSEEK)
