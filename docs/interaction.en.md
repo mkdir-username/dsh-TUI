@@ -859,8 +859,13 @@ The command menu merges local commands with the DSH command registry. Type `/` t
 - `/tree` — session family tree: every fork branch stitched together; hover previews a node,
   click opens a rewind / fork-here / adopt-branch menu.
 - `/fork [name|id]` — copy the current session into a resumable twin; a name or an
-  id copies that stored session instead. Neither the original nor the terminal you
-  typed it in changes: nothing is switched or renamed.
+  id copies that stored session instead. A name is searched across the catalog and
+  settled by the command itself: your own workspace first, then the exact wording,
+  then the most recently used, then the newest — a folder name standing in for a
+  missing title never outranks a real one. A name is only settled once the catalog
+  is read in full; a half-read list asks for a retry instead of guessing. The report
+  is one line: the command that enters the copy. Neither the original nor the
+  terminal you typed it in changes: nothing is switched or renamed.
 
 **Status**
 

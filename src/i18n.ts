@@ -315,21 +315,21 @@ const dict = {
   'fork-attach-failed': { zh: '已分叉，但工作区挂载失败 · {{err}}', en: 'Session forked, but workspace attachment failed · {{err}}' },
   'fork-session-empty': { en: '/fork needs a session name or id — or no argument, for this session' },
   'fork-session-not-found': { en: 'No session named "{{name}}" — use /resume or an id' },
-  'fork-session-ambiguous': { en: '"{{name}}" matches several sessions ({{list}}) — pick one by id' },
+  'fork-session-ambiguous': { en: '{{count}} sessions share that id prefix — use more of the id' },
+  'fork-session-incomplete': { en: 'Session list is still loading — run /fork again in a moment' },
   'fork-session-unreadable': { en: 'Cannot read "{{name}}": {{err}}' },
   'fork-session-open-turn': { en: '"{{name}}" is mid-turn — nothing was forked; try again once it settles' },
   'fork-named-unsupported': { en: 'This backend forks only the current session' },
   'fork-done': {
-    zh: '已分叉（{{id}}）——仍在原会话中\n新进程进入分叉：{{command}}',
-    en: 'Forked ({{id}}) — still in the original session\nEnter the fork in a new process: {{command}}',
+    zh: '已分叉 · {{command}}',
+    en: 'forked · {{command}}',
   },
   // A fork of a session that holds no conversation keeps NO log until its own
   // first real event (the fresh-session deferral), so there is no artifact a
   // resume command could enter. This notice says that instead of printing a
   // command that cannot work yet.
   'fork-done-unstored': {
-    zh: '已分叉（{{id}}）——仍在原会话中\n源会话还没有内容，分叉副本没有日志可恢复',
-    en: 'Forked ({{id}}) — still in the original session\nThe source session has no content yet, so the fork has no log to resume',
+    en: 'forked · the source session has no content yet, so there is nothing to enter',
   },
   // ── /tree screen (session family tree) ─────────────────────────────────
   'tree-title': { zh: '会话树', en: 'Session tree' },

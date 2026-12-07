@@ -40,8 +40,10 @@ interface ForkSource {
 }
 
 /**
- * Read the catalog, but never let the full pass gate the command: a match in
- * any partial batch answers at once, and a miss answers at the timeout.
+ * Read the catalog, but never let the full pass gate the command: an id answers
+ * from any partial batch, while a name waits — a twin that has not been read yet
+ * looks exactly like a unique name, and forking the wrong session is worse than a
+ * retry. `complete` tells the caller whether the name was settled on the whole list.
  *
  * The first batch carries a fallback title (the workspace name) for rows whose
  * log has not been read yet; the real title arrives row by row through the
@@ -53,25 +55,29 @@ async function listedRows(
     onPartial?: (rows: readonly SessionSummary[]) => void,
   ) => Promise<readonly SessionSummary[]>,
   query: string,
-): Promise<readonly SessionSummary[]> {
-  return await new Promise<readonly SessionSummary[]>((resolve) => {
+  cwd: string | undefined,
+  selfId: string | undefined,
+  timeoutMs: number,
+): Promise<{ rows: readonly SessionSummary[]; complete: boolean }> {
+  return await new Promise((resolve) => {
     let settled = false
     let latest: readonly SessionSummary[] = []
-    const settle = (rows: readonly SessionSummary[]): void => {
+    const settle = (rows: readonly SessionSummary[], complete: boolean): void => {
       if (settled) return
       settled = true
       clearTimeout(timer)
-      resolve(rows)
+      resolve({ rows, complete })
     }
     const consider = (rows: readonly SessionSummary[]): void => {
       latest = rows
-      if (resolveForkSource(rows, query).kind !== 'missing') settle(rows)
+      const match = resolveForkSource(rows, query, cwd, selfId)
+      if (match.kind === 'match' && match.via === 'id') settle(rows, false)
     }
-    const timer = setTimeout(() => settle(latest), LOCAL_LIST_TIMEOUT_MS)
+    const timer = setTimeout(() => settle(latest, false), timeoutMs)
     void list(
       row => consider(latest.map(previous => previous.id === row.id ? row : previous)),
       rows => consider(rows),
-    ).then(all => settle(all), () => settle(latest))
+    ).then(all => settle(all, true), () => settle(latest, false))
   })
 }
 
@@ -89,6 +95,8 @@ export function createForkSessionAction(
       onEnriched?: (row: SessionSummary) => void,
       onPartial?: (rows: readonly SessionSummary[]) => void,
     ): Promise<readonly SessionSummary[]>
+    /** Overrides the catalog wait; tests lower it rather than sleeping 5 s. */
+    listTimeoutMs?: number
   },
 ) {
   return async (rawSource?: string): Promise<boolean> => {
@@ -135,21 +143,27 @@ export function createForkSessionAction(
      * of this command is that the source is copied, not repaired in place.
      */
     const namedSource = async (query: string): Promise<ForkSource | undefined> => {
-      let rows: readonly SessionSummary[]
+      let listing: { rows: readonly SessionSummary[]; complete: boolean }
       try {
-        rows = await listedRows(deps.listSessions, query)
+        listing = await listedRows(deps.listSessions, query, state.cwd, String(entrySession.id), deps.listTimeoutMs ?? LOCAL_LIST_TIMEOUT_MS)
       } catch (error) {
         deps.notify(t('fork-failed', { err: error instanceof Error ? error.message : String(error) }), { color: 'error', timeoutMs: 8000 })
         return undefined
       }
-      const match = resolveForkSource(rows, query)
+      const match = resolveForkSource(listing.rows, query, state.cwd, String(entrySession.id))
       if (match.kind === 'missing') {
         deps.notify(t('fork-session-not-found', { name: query }), { color: 'error', timeoutMs: 8000 })
         return undefined
       }
+      // An id prefix names an id; two sessions sharing one need more characters,
+      // and nothing here can tell which of them the user typed towards.
       if (match.kind === 'ambiguous') {
-        const list = match.rows.slice(0, 5).map(row => `${row.title.text.trim()} (${row.id.slice(0, 8)})`).join(', ')
-        deps.notify(t('fork-session-ambiguous', { name: query, list }), { color: 'warning', timeoutMs: 10000 })
+        deps.notify(t('fork-session-ambiguous', { count: match.rows.length }), { color: 'warning', timeoutMs: 8000 })
+        return undefined
+      }
+      // A name is only a name over the whole list: its twin may still be unread.
+      if (match.via === 'title' && !listing.complete) {
+        deps.notify(t('fork-session-incomplete'), { color: 'warning', timeoutMs: 8000 })
         return undefined
       }
       const row = match.row
@@ -253,10 +267,12 @@ export function createForkSessionAction(
     }
     // The same command a giving-up restart prints: the launcher owns how the
     // copy is entered, so the notice never promises a form this launch lacks.
+    // No title is passed: `ds -r <name>` would put a user-typed name back into
+    // the one line that must stay short enough to render under the prompt.
     const command = resumeCommand(resolveDshProfileName(), String(childId))
     deps.notify(cutHoldsNoConversation
-      ? t('fork-done-unstored', { id: String(childId) })
-      : t('fork-done', { id: String(childId), command }), { timeoutMs: 8000 })
+      ? t('fork-done-unstored')
+      : t('fork-done', { command }), { timeoutMs: 8000 })
     return true
   }
 }

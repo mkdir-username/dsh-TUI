@@ -18,6 +18,7 @@ import * as JsonlSessionPersistenceModule from '@deepseek-ai/dsh-session-persist
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import { stringWidth } from '../src/ink/stringWidth.js'
 
 const JsonlSessionPersistence = 'default' in JsonlSessionPersistenceModule ? JsonlSessionPersistenceModule.default : JsonlSessionPersistenceModule
 
@@ -123,9 +124,12 @@ try {
   const child = children[0]!
   await ctx.sessions.flush(child.agent.session)
   const childId = child.agent.session.id
-  assert.equal(
-    notices[0]!.split('Enter the fork in a new process: ')[1],
-    `DSH_TUI_RESUME_SESSION=${String(childId)} ds`,
+  // The toast is one row: a second line is dropped before it reaches the eye, so
+  // the report must say what to run on a single line that fits 80 columns.
+  assert.ok(!notices[0]!.includes('\n'), 'the report is one line')
+  assert.ok(stringWidth(notices[0]!) <= 77, `the report fits 80 columns (got ${stringWidth(notices[0]!)} cells)`)
+  assert.ok(
+    notices[0]!.includes(`DSH_TUI_RESUME_SESSION=${String(childId)} ds`),
     'the notice prints the launcher command that enters the copy',
   )
   assert.equal(child.agent.session.header.parentSession, sourceId, 'the child records the NAMED source as its parent')
@@ -158,6 +162,99 @@ try {
   assert.equal(added.length, 1, 'and creates exactly one session')
   assert.equal(String(rows.find(row => String(row.header.id) === added[0])?.header.parentSession), sourceId, 'whose parent is the named source')
   assert.equal(createHash('sha256').update(readFileSync(sourceArtifact)).digest('hex'), before, 'and the source is still byte-identical')
+
+  // Two stored sessions answering the same name: `/fork` decides on its own.
+  const twin = await createFreshAgent(ctx, ctx.agents, {
+    sessionId: SessionId('named-fork-twin'),
+    meta: { cwd: root },
+    agentOptions: { provider: 'scripted', model: 'scripted' },
+  })
+  handles.push(twin)
+  const twinSession = twin.agent.session
+  twinSession.append('turn/start', { turn: 1 })
+  twinSession.append('step/start', { turn: 1, step: 1 })
+  twinSession.append('user/message', createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'twin prompt' }] }), { surfaceOp: 'append' })
+  twinSession.append('assistant/message', {
+    turn: 1,
+    step: 1,
+    stream: [],
+    message: createAssistantMessage({ source: { provider: 'scripted', model: 'scripted' }, content: [{ type: 'text', text: 'twin reply' }] }),
+  }, { surfaceOp: 'append' })
+  twinSession.append('step/end', { turn: 1, step: 1 })
+  twinSession.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+  twinSession.append('session/title', { title: 'Named fork source', messageSeqs: [], source: { kind: 'user' } })
+  await ctx.sessions.flush(twinSession)
+  const twinId = String(twinSession.id)
+
+  const listedRow = (id: string, text: string, updatedAt: number, createdAt: number) => ({
+    id,
+    kind: { kind: 'root' as const },
+    title: { text, source: 'renamed' as const },
+    cwd: root,
+    createdAt,
+    updatedAt,
+    bytes: 0,
+    hasPrompt: true,
+    agentPreset: undefined,
+    model: undefined,
+    label: undefined,
+  })
+
+  const twinNotices: string[] = []
+  const twinChildren: AgentHandle[] = []
+  const forkTwin = createForkSessionAction(
+    ctx,
+    { working: false, cwd: root, provider: 'scripted', model: 'scripted', sessionTitle: 'current' },
+    {
+      owner: { current: () => true },
+      settleCompaction: async () => {},
+      notify: text => { twinNotices.push(text) },
+      source: () => current.agent.session,
+      createDetachedHandle: async create => {
+        const handle = await create()
+        twinChildren.push(handle)
+        return { handle, release: async () => {} }
+      },
+      listSessions: async () => [
+        listedRow(sourceId, 'Named fork source', 100, 10),
+        listedRow(twinId, 'Named fork source', 900, 20),
+      ],
+    },
+  )
+  assert.equal(await forkTwin('named fork source'), true, 'a shared name forks without asking the user')
+  assert.equal(twinChildren.length, 1, 'exactly one copy')
+  await ctx.sessions.flush(twinChildren[0]!.agent.session)
+  assert.equal(twinChildren[0]!.agent.session.header.parentSession, twinId, 'the freshest session with that name is the one copied')
+  assert.ok(!twinNotices[0]!.includes('\n'), 'the report stays one line')
+  assert.ok(stringWidth(twinNotices[0]!) <= 77, `and fits 80 columns (got ${stringWidth(twinNotices[0]!)} cells)`)
+  assert.ok(
+    twinNotices[0]!.includes(`DSH_TUI_RESUME_SESSION=${String(twinChildren[0]!.agent.session.id)} ds`),
+    'and carries the command that enters the copy',
+  )
+
+  // A name read from a half-listed catalog is not a name: the twin it beats may
+  // simply not be read yet, so the command waits instead of guessing.
+  const { t } = await import('../src/i18n.js')
+  const incompleteNotices: string[] = []
+  const partial = [listedRow(twinId, 'Named fork source', 900, 20)]
+  const forkPartial = createForkSessionAction(
+    ctx,
+    { working: false, cwd: root, provider: 'scripted', model: 'scripted', sessionTitle: 'current' },
+    {
+      owner: { current: () => true },
+      settleCompaction: async () => {},
+      notify: text => { incompleteNotices.push(text) },
+      source: () => current.agent.session,
+      createDetachedHandle: async create => ({ handle: await create(), release: async () => {} }),
+      listTimeoutMs: 20,
+      listSessions: (_onEnriched, onPartial) => {
+        onPartial?.(partial)
+        return new Promise(resolve => setTimeout(() => resolve([...partial, listedRow(sourceId, 'Named fork source', 100, 10)]), 150))
+      },
+    },
+  )
+  assert.equal(await forkPartial('named fork source'), false, 'a name is not resolved from a partially read catalog')
+  assert.equal(incompleteNotices[0], t('fork-session-incomplete'), 'and the user is told to retry rather than given a guess')
 
   assert.equal(await fork(''), false, 'an empty name forks nothing')
   assert.equal(await fork('no such session'), false, 'an unknown name forks nothing')
