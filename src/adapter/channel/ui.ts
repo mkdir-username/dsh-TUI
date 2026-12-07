@@ -22,6 +22,19 @@ function throwCleanupFailures(failures: unknown[], message: string): void {
 /** What every read of an ended Channel UI lifetime throws. */
 export const CHANNEL_UI_LIFETIME_ENDED = 'dsh-tui: Channel UI lifetime has ended'
 
+/** The title for an exit notice, or nothing once the UI lifetime ended. A
+ * notice that says how to resume must survive the channel it describes: a
+ * stalled restart used to die on this read before printing the hint. */
+export function optionalSessionTitle(read: () => string): string | undefined {
+  let title: string
+  try { title = read() } catch (error) {
+    if (error instanceof Error && error.message === CHANNEL_UI_LIFETIME_ENDED) return undefined
+    throw error
+  }
+  const trimmed = title.trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
 export function createChannelUiLease(isCurrent: () => boolean): ChannelUiLease & { dispose(): void } {
   let active = true
   const disposers = new Set<() => void>()

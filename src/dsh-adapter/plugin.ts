@@ -185,7 +185,7 @@ import { cursorMove, DISABLE_KITTY_KEYBOARD, DISABLE_MODIFY_OTHER_KEYS, DISABLE_
 import { DBP, DFE, DISABLE_MOUSE_TRACKING, ESU, EXIT_ALT_SCREEN, SHOW_CURSOR } from '../ink/termio/dec.js'
 import { CLEAR_ITERM2_PROGRESS, CLEAR_TAB_STATUS, supportsTabStatus, wrapForMultiplexer } from '../ink/termio/osc.js'
 import { addProcessErrorAbsorber, fatalReasonForExit, registerProcessGuardFatalSink } from '../ink/update-overflow-guard.js'
-import { CHANNEL_UI_LIFETIME_ENDED } from '../adapter/channel/ui.js'
+import { CHANNEL_UI_LIFETIME_ENDED, optionalSessionTitle } from '../adapter/channel/ui.js'
 import { markBoot } from '../utils/bootTrace.js'
 import type { EntrySlot } from './entry-slot.js'
 import { TERMINATION_SIGNALS, dieBySignal, type ExitRequest, type ExitRequestAnswer, type ProcessExitSeam, type TerminationSignal } from './process-exit.js'
@@ -3186,7 +3186,7 @@ export async function apply(ctx: Context, runtimeConfig: RuntimeConfig<Config>, 
     return isUnstoredFreshSession(liveDshAgent()?.session) ? '' : channel.agentId
   }
   const handoffHint = (sessionId: string): string => backendStart === undefined
-    ? resumeCommand(profile, sessionId, undefined, channel.sessionTitle)
+    ? resumeCommand(profile, sessionId, undefined, optionalSessionTitle(() => channel.sessionTitle))
     : backendStart.resumeCommand(sessionId)
   const funnel = createExitFunnel({
     onUserExit: error => {

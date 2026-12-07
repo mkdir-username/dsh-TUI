@@ -46,6 +46,7 @@ const GATES = [
   'verify:drift-selfheal',
   'verify:fork-source',
   'verify:fork-named',
+  'verify:session-title-optional',
   'verify:boundary',
   'verify:script-home-isolation',
   'verify:agent-domain',
