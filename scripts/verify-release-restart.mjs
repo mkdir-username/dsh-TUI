@@ -61,6 +61,7 @@ function agent(id) {
   assert.match(message.content[0].text, /aaaaaaaa-1111/, 'it names the booted release')
   assert.match(message.content[0].text, /bbbbbbbb-2222/, 'it names the release on disk')
   assert.ok(typeof message.id === 'string' && message.id.length > 0, 'every queued message is identified')
+  assert.deepEqual(message.source, { kind: 'release-drift' }, 'a durable inbox message names its producer')
 }
 
 // --- drift prods the owning agent once per turn ------------------------------

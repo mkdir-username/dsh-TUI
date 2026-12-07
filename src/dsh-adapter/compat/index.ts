@@ -38,7 +38,9 @@ export {
   deleteSessionLog,
   ensureLegacySessionEventTypes,
   findSessionLogFile,
+  findSessionLogFileAnyEncoding,
   LEGACY_SESSION_EVENT_TYPES,
+  readLogLines,
   readPhysicalHeaderSeedLength,
   readPhysicalHeaderSeedLengthForSession,
   readSessionEventsFromFile,
@@ -48,3 +50,9 @@ export {
   sessionsRoots,
   userTitleData,
 } from './sessionLog.js'
+export {
+  healSessionDriftSources,
+  repairDriftSourcesInLog,
+  scanDriftSourcesInLog,
+  type DriftHealResult,
+} from './driftSourceRepair.js'

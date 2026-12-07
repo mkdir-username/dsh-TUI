@@ -253,6 +253,26 @@ const view = (child: React.ReactElement): React.ReactElement => (
 )
 const textAt = (line: string): string => line.padEnd(TEXT_LEFT).slice(TEXT_LEFT).trimEnd()
 
+{
+  const { installedTuiVersion } = await import('../src/update.js')
+  const previous = { release: process.env.DSH_RUNTIME_RELEASE, boot: process.env.DSH_RUNTIME_BOOT_ID, entry: process.argv[1] }
+  const release = '/tmp/releases/aaaaaaaa-1111-2222-3333-444444444444'
+  process.env.DSH_RUNTIME_RELEASE = release
+  process.env.DSH_RUNTIME_BOOT_ID = 'probe-boot'
+  process.argv[1] = `${release}/boot.mjs`
+  try {
+    const { rows } = rowsOf(view(<LogoV2 {...baseProps} />))
+    check('managed splash names the booted build', rows.some(row => row.includes(`v${installedTuiVersion()}+aaaaaaaa`)))
+  } finally {
+    process.argv[1] = previous.entry
+    if (previous.release === undefined) delete process.env.DSH_RUNTIME_RELEASE
+    else process.env.DSH_RUNTIME_RELEASE = previous.release
+    if (previous.boot === undefined) delete process.env.DSH_RUNTIME_BOOT_ID
+    else process.env.DSH_RUNTIME_BOOT_ID = previous.boot
+  }
+}
+
+
 const expectedTitleRows = (top: string, bottom: string): string[] => {
   // 品牌词（CLAUDE/CODEX 族）走 uniform 解（两行同字距）——与 LogoV2 的品牌
   // 分支同参；这些读屏用例都是钉左形态（无 align prop），两行左缘对齐、

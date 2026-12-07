@@ -2,9 +2,7 @@ import React from 'react'
 import { getLang, t as tr, tOr } from '../i18n.js'
 import { pickRandomTip, type Tip } from '../tips.js'
 import { upstreamDriftSummary, UPSTREAM_VALIDATED_VERSION, type UpstreamDriftSummary } from '../dsh-adapter/contract.js'
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { installedTuiDisplayVersion } from '../update.js'
 import { Box, Text, useAnimationFrame, useTerminalImages, useTerminalSize } from '../ui.js'
 import { getTheme, isLightThemeActive } from '../theme.js'
 import { BRAND_SPLASH_WORDS, BRAND_TAGLINE, type Brand } from '../branding.js'
@@ -34,20 +32,6 @@ import {
 const INTRO_HEART_PASS: readonly number[] = [
   WHALE_FRAME_INDEX.heart1, WHALE_FRAME_INDEX.heart2, WHALE_FRAME_INDEX.heart3,
 ]
-
-/**
- * Header badge version, read from the installed package.json so the display
- * never drifts from the published version. Falls back to a literal when the
- * package metadata is unreadable (unusual layouts).
- */
-const VERSION = (() => {
-  try {
-    const pkgPath = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'package.json')
-    return (JSON.parse(readFileSync(pkgPath, 'utf8')) as { version?: string }).version ?? '0.1.0'
-  } catch {
-    return '0.1.0'
-  }
-})()
 
 /**
  * Center of the whale art's bounding box: sprite columns 3..34 (center
@@ -206,6 +190,7 @@ export function LogoV2({
   /** 落地页传入与高度预算相同的紧凑图片槽。 */
   mascotBox?: SplashImageBox
 }): React.ReactNode {
+  const version = React.useMemo(() => installedTuiDisplayVersion(), [])
   // One intro per logo mount: the production path rolls (startup splash
   // and each /deepseek replay roll independently), the `intro` seam pins
   // a specific animation for probes.
@@ -624,7 +609,7 @@ export function LogoV2({
             {chrome !== 'minimal' && (
               <Text wrap="truncate-end">
                 {sweep('✦ dsh-TUI', t, wordmarkRGB, wordmarkShimmerRGB, 60)}
-                <Text dimColor>{'  v' + VERSION}</Text>
+                {version && <Text dimColor>{'  v' + version}</Text>}
               </Text>
             )}
             {showBigTitle ? (

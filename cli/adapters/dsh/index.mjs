@@ -8,7 +8,10 @@ import { startProcess, records, parseRecord } from '../../process.mjs'
 import { locateDsh } from './locate.mjs'
 
 const manager = fileURLToPath(new URL('./management-plugin.mjs', import.meta.url))
-const validated = new Set(['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.5'])
+// 0.2.2-rc.2/rc.3/rc.4 were each run end to end against a real install: management
+// operations and a live `run` over this protocol. Adding a future line still means
+// installing it and running it once — the version string alone proves nothing.
+const validated = new Set(['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5'])
 const allowedEvents = new Set(['session', 'status', 'text', 'thinking', 'tool_call', 'tool_result', 'error', 'final'])
 
 function requireContract(runtime) {
@@ -57,8 +60,12 @@ export function createDshAdapter({ locate = locateDsh, start = startProcess, dia
         }
         if (event.type === 'status' && event.phase === 'turn_end') completed = event.reason?.kind === 'completed'
         if (event.type === 'error') {
-          const code = ['SESSION_NOT_FOUND', 'PROVIDER_NOT_FOUND', 'CAPABILITY_UNAVAILABLE', 'SESSION_FORK_UNAVAILABLE'].includes(event.code) ? event.code : 'TASK_FAILED'
-          pendingFailure = new CliError(code, 'DSH could not complete the requested operation', code === 'TASK_FAILED' ? 1 : 3)
+          const code = ['SESSION_NOT_FOUND', 'SESSION_AMBIGUOUS', 'PROVIDER_NOT_FOUND', 'CAPABILITY_UNAVAILABLE', 'SESSION_FORK_UNAVAILABLE'].includes(event.code) ? event.code : 'TASK_FAILED'
+          // The management plugin answers the caller, so its cause reaches stdout; a headless
+          // run keeps DSH internals off the record.
+          const detail = request.kind === 'run' ? undefined : event.message
+          const message = typeof detail === 'string' && detail !== '' ? detail : 'DSH could not complete the requested operation'
+          pendingFailure = new CliError(code, message, code === 'TASK_FAILED' ? 1 : 3)
           yield { type: 'error', code, message: pendingFailure.message }
         } else if (event.type === 'final') yield { ...event, ok: request.kind !== 'run' || completed }
         else yield event

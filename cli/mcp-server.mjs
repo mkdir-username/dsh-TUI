@@ -114,11 +114,16 @@ export function createServer({ run = runArgv, cwd = process.cwd(), timeoutMs = D
       scope.done()
     }
     const data = status?.data ?? status
+    // Status is the resolver: a prefix is an address, while the mount ledger and the
+    // headless resume both key on the full id.
+    const resolved = typeof data?.sessionId === 'string' && data.sessionId !== '' ? data.sessionId : sessionId
+    const mounted = ledger.owners.get(resolved)
+    if (mounted !== undefined) return { response: toolResult(id, `SESSION_OCCUPIED: session "${resolved}" is mounted by pid ${mounted.pid}; drive it in that terminal or fork it`, true) }
     if (typeof data?.agentPreset === 'string' && data.agentPreset !== '') {
-      return { response: toolResult(id, `SESSION_PRESET_UNSUPPORTED: session "${sessionId}" runs under agent preset "${data.agentPreset}", which the headless runner does not compose; fork it (session_fork) and continue in the TUI`, true) }
+      return { response: toolResult(id, `SESSION_PRESET_UNSUPPORTED: session "${resolved}" runs under agent preset "${data.agentPreset}", which the headless runner does not compose; fork it (session_fork) and continue in the TUI`, true) }
     }
     const targetCwd = typeof input.cwd === 'string' && input.cwd !== '' ? input.cwd : (typeof data?.cwd === 'string' && data.cwd !== '' ? data.cwd : cwd)
-    return { argv: ['run', '--session-id', sessionId, '--cwd', targetCwd, '--json', input.prompt], cwd: targetCwd }
+    return { argv: ['run', '--session-id', resolved, '--cwd', targetCwd, '--json', input.prompt], cwd: targetCwd }
   }
 
   async function callTool(message) {

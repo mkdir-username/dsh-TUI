@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -93,6 +93,24 @@ test('a mounted session is refused before DSH starts', async () => {
     assert.equal(responses[1].result.isError, true)
     assert.match(responses[1].result.content[0].text, /SESSION_OCCUPIED/u)
     assert.equal(existsSync(argsFile), false)
+  } finally {
+    await rm(ledgerDir, { recursive: true, force: true })
+  }
+})
+
+test('a prompt id resolves to the full session before the mount check', async () => {
+  const ledgerDir = join(sandbox, '.dsh-tui')
+  const argsFile = join(sandbox, 'prompt-prefix-args.json')
+  await mkdir(ledgerDir, { recursive: true })
+  await writeFile(join(ledgerDir, 'session-mounts.json'), JSON.stringify({ version: 1, owners: [{ pid: process.pid, startedAt: Date.now(), sessionIds: ['existing'] }] }))
+  try {
+    const { responses } = await session([
+      { jsonrpc: '2.0', id: 1, method: 'initialize' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'session_prompt', arguments: { sessionId: 'exis', prompt: 'hi' } } },
+    ], { FAKE_DSH_ARGS: argsFile })
+    assert.equal(responses[1].result.isError, true)
+    assert.match(responses[1].result.content[0].text, /SESSION_OCCUPIED/u)
+    assert.equal(JSON.parse(readFileSync(argsFile, 'utf8')).includes('run'), false)
   } finally {
     await rm(ledgerDir, { recursive: true, force: true })
   }

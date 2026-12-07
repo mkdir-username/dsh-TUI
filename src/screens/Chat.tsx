@@ -1,6 +1,6 @@
 import React from 'react'
 import { t, getLang, setLang, isLang, writeLangPref, readLangPref, subscribeLang, LANGS, type Lang } from '../i18n.js'
-import { checkForTuiUpdate, installedTuiVersion } from '../update.js'
+import { checkForTuiUpdate, installedTuiDisplayVersion } from '../update.js'
 import { installedKernelVersion } from '../dsh-adapter/contract.js'
 import { readThemePref } from '../themePrefs.js'
 import { presetOverrideFromEnv, readPresetPref } from '../presetPrefs.js'
@@ -1103,10 +1103,10 @@ export function Chat({
    * 键盘守卫、渲染分支与"有没有整屏界面"的判定都认这一个值，三者不会分叉。
    */
   /**
-   * 右下角铭牌的版本号：`installedTuiVersion()` 每次都要读一遍 package.json，
+   * 右下角铭牌的版本号：`installedTuiDisplayVersion()` 每次都要读一遍 package.json，
    * 而它在一个进程里不会变——mount 时读一次就够。
    */
-  const tuiVersion = React.useMemo(() => installedTuiVersion(), [])
+  const tuiVersion = React.useMemo(() => installedTuiDisplayVersion(), [])
   /**
    * 内核（dsh）版本（第七版：落地页右下角双版本铭牌）。真实来源见
    * `contract.installedKernelVersion`（宿主 CLI 的 manifest，回落内核线包）；

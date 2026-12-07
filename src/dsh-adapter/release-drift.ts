@@ -161,13 +161,18 @@ export function resolveReleaseDrift(options: {
  * changes, so a glance answers "am I up to date?" without a settings trip.
  * @param version - the running build's version, or undefined when unreadable.
  * @param drift - the drift pair, or undefined for a current window.
+ * @param booted - immutable release id recorded by the launcher at boot.
  * @returns the chip, or undefined when there is no version to show.
  */
-export function releaseChip(version: string | undefined, drift: ReleaseDrift | undefined): ReleaseChip | undefined {
+export function releaseChip(version: string | undefined, drift: ReleaseDrift | undefined, booted?: string): ReleaseChip | undefined {
   if (version === undefined || version === '') return undefined
-  if (drift === undefined) return { text: `v${version}`, tone: 'dim' }
+  const label = booted ? `v${version}+${booted.slice(0, 8)}` : `v${version}`
+  if (drift === undefined) return {
+    text: label, tone: 'dim',
+    ...(booted ? { detail: `running release ${booted}` } : {}),
+  }
   return {
-    text: `⚠️ v${version}`,
+    text: `⚠️ ${label}`,
     tone: 'warning',
     detail: `running release ${drift.booted}, current release ${drift.current} — /restart loads it`,
   }
@@ -192,6 +197,9 @@ export function releaseDriftSummary(drift: ReleaseDrift): string {
   return `running release ${drift.booted}, current release ${drift.current}`
 }
 
+/** The notice heading; the healer matches rows by this exact signature. */
+export const RELEASE_DRIFT_HEADING = '## Release drift — MUST'
+
 /**
  * The per-turn instruction for a window that is behind.
  *
@@ -203,7 +211,7 @@ export function releaseDriftSummary(drift: ReleaseDrift): string {
  */
 export function releaseRestartPrompt(drift: ReleaseDrift): string {
   return [
-    '## Release drift — MUST',
+    RELEASE_DRIFT_HEADING,
     '',
     `This session's process booted runtime release \`${drift.booted}\`; \`~/.dsh/runtime/current\` is \`${drift.current}\`.`,
     'Everything patched into the runtime after the booted release is missing from this window, so a fix that is',

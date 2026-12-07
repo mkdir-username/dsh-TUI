@@ -11,7 +11,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { installedTuiVersion } from '../update.js'
+import { installedTuiVersion, runningTuiReleaseId } from '../update.js'
 import { resolveReleaseDrift, releaseChip, type ReleaseDrift } from './release-drift.js'
 import type { TuiStatusRuntime } from './status.js'
 
@@ -43,7 +43,9 @@ export function mountReleaseChip(
   if (status === undefined || typeof status.setField !== 'function') return
   const readDrift = options.readDrift ?? (() => resolveReleaseDrift())
   const version = installedTuiVersion()
+  const booted = runningTuiReleaseId()
   let text: string | undefined
+  let detail: string | undefined
   let dispose: (() => void) | undefined
   let stopped = false
 
@@ -55,9 +57,10 @@ export function mountReleaseChip(
     } catch {
       drift = undefined
     }
-    const chip = releaseChip(version, drift)
-    if (chip?.text === text) return
+    const chip = releaseChip(version, drift, booted)
+    if (chip?.text === text && chip?.detail === detail) return
     text = chip?.text
+    detail = chip?.detail
     const previous = dispose
     dispose = undefined
     if (chip !== undefined) {

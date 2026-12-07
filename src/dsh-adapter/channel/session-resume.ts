@@ -17,7 +17,7 @@ import {
   reserveNewSession,
   type MountReservation,
 } from '../../sessionMounts.js'
-import { ensureLegacySessionEventTypes } from '../compat/index.js'
+import { ensureLegacySessionEventTypes, healSessionDriftSources } from '../compat/index.js'
 import { snapshotLiveSessionEvents } from '../compat/liveSession.js'
 import { composePreset, resolvePersistedPreset, resolvePersistedRoute } from '../presets.js'
 import { createFreshAgent } from '../fresh-agent.js'
@@ -181,6 +181,10 @@ export function createSessionResumeActions(
         return { ok: false, reason: 'unavailable' }
       }
       ensureLegacySessionEventTypes()
+      const healed = await healSessionDriftSources(sessionId)
+      if (healed.repaired > 0) {
+        deps.notify(t('resume-drift-healed', { count: healed.repaired }), { color: 'warning', timeoutMs: 8000 })
+      }
       const composed = await composePreset(ctx, await resolvePersistedPreset(ctx, SessionId(sessionId)))
       const explicitRoute = explicitModelRoute({ provider: options.configuredProvider, model: options.configuredModel })
       const persistedRoute = await resolvePersistedRoute(ctx, SessionId(sessionId))

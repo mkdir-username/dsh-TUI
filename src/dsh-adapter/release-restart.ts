@@ -26,6 +26,8 @@ export const RELEASE_RESTART_DRIFT_TTL_MS = 10_000
 export interface InjectedMessage {
   readonly id: string
   readonly role: 'user'
+  /** A durable inbox message outlives this process, so the log must be able to name who wrote it. */
+  readonly source: { readonly kind: 'release-drift' }
   readonly content: readonly { readonly type: 'text'; readonly text: string }[]
 }
 
@@ -44,6 +46,7 @@ export function releaseRestartMessage(drift: ReleaseDrift): InjectedMessage {
   return {
     id: crypto.randomUUID(),
     role: 'user',
+    source: { kind: 'release-drift' },
     content: [{ type: 'text', text: releaseRestartPrompt(drift) }],
   }
 }

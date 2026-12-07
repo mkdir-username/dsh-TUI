@@ -156,6 +156,32 @@ test('status and tail describe one session without shipping the whole log', asyn
   assert(tail.rows[0].text.endsWith('…'))
 })
 
+test('a session id resolves by unique prefix; ambiguity and a miss stay distinct', async () => {
+  const ids = [
+    '5f4b3ee1-1111-4111-8111-111111111111',
+    '5f4b3ee2-2222-4222-8222-222222222222',
+    'd7eb00b5-3333-4333-8333-333333333333',
+  ]
+  const snapshotFor = id => ({ session: { id, cwd: '/w', createdAt: 1, origin: 'root' }, events: [{ seq: 0, type: 'turn/start', time: 1, data: {} }] })
+  const ctx = context({ sessionQuery: {
+    listSessions: async () => ids.map(id => ({ header: { id, cwd: '/w', createdAt: 1, origin: 'root' }, persisted: true, live: false })),
+    readSession: async id => {
+      if (!ids.includes(id)) throw Object.assign(new Error('no such session'), { code: 'SESSION_QUERY_SESSION_NOT_FOUND' })
+      return snapshotFor(id)
+    },
+  } })
+  const status = await manage(ctx, { kind: 'session', action: 'status', sessionId: '5f4b3ee1' })
+  assert.equal(status.sessionId, ids[0])
+  const tail = await manage(ctx, { kind: 'session', action: 'tail', sessionId: 'd7eb00b5' })
+  assert.equal(tail.sessionId, ids[2])
+  await assert.rejects(manage(ctx, { kind: 'session', action: 'status', sessionId: '5f4b3ee' }), error => error.code === 'SESSION_AMBIGUOUS')
+  await assert.rejects(manage(ctx, { kind: 'session', action: 'status', sessionId: '5f4' }), error => error.code === 'SESSION_AMBIGUOUS')
+  await assert.rejects(
+    manage(ctx, { kind: 'session', action: 'status', sessionId: 'ffffffff' }),
+    error => error.code === 'SESSION_NOT_FOUND' && /ffffffff/u.test(error.message),
+  )
+})
+
 test('tail keeps the text of a user message', async () => {
   const events = [
     { seq: 0, type: 'user/message', time: 1, data: { role: 'user', content: [{ type: 'text', text: 'Починить заголовок' }] } },

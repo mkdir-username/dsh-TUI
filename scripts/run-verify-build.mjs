@@ -43,6 +43,7 @@ import { join } from 'node:path'
 
 const GATES = [
   'verify:cli',
+  'verify:drift-selfheal',
   'verify:boundary',
   'verify:script-home-isolation',
   'verify:agent-domain',

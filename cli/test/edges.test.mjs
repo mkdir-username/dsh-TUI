@@ -139,7 +139,7 @@ test('unvalidated versions fail before starting a task; native forwarding is ret
 })
 
 test('every validated version passes the contract gate and reports itself', async () => {
-  for (const version of ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.5']) {
+  for (const version of ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.1-rc.3', '0.2.1-rc.4', '0.2.1-rc.5', '0.2.2-rc.1', '0.2.2-rc.2', '0.2.2-rc.3', '0.2.2-rc.4', '0.2.2-rc.5']) {
     let launches = 0
     const adapter = createDshAdapter({ locate: () => ({ path: fixture, version }), start: () => { launches++; throw new Error('launched') } })
     const described = io([])
@@ -151,6 +151,18 @@ test('every validated version passes the contract gate and reports itself', asyn
     assert.equal(launches, 1, version)
     assert.notEqual(JSON.parse(streams.text()).error.code, 'ADAPTER_UNAVAILABLE', version)
   }
+})
+
+test('the CLI doc lists exactly the versions the gate accepts', async () => {
+  const doc = await readFile(join(root, 'docs/cli.en.md'), 'utf8')
+  const stated = doc.split('\n').find((row) => row.includes('automation adapter currently validates'))
+  assert.ok(stated, 'docs/cli.en.md states the validated list')
+  const documented = [...stated.matchAll(/\b\d+\.\d+\.\d+-(?:rc|alpha)\.\d+\b/g)].map((match) => match[0]).sort()
+  const source = await readFile(join(root, 'cli/adapters/dsh/index.mjs'), 'utf8')
+  const declared = /const validated = new Set\(\[([^\]]*)\]\)/.exec(source)
+  assert.ok(declared, 'the adapter declares its validated set')
+  const gated = [...declared[1].matchAll(/'([^']+)'/g)].map((match) => match[1]).sort()
+  assert.deepEqual(documented, gated, 'the CLI doc and the gate drifted apart')
 })
 
 test('the CLI contract gate carries the primary upstream line, not only older ones', async () => {

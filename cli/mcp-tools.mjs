@@ -23,7 +23,7 @@ function optionalLimit(input, fallback) {
   return ['--limit', String(input.limit)]
 }
 
-const sessionIdSchema = { type: 'string', minLength: 1, description: 'DSH session id, for example "session-1a2b…".' }
+const sessionIdSchema = { type: 'string', minLength: 1, description: 'DSH session id: the full id from sessions_list, or a unique prefix — the short id the TUI shows, for example "5f4b3ee1". A prefix that matches several sessions is refused with SESSION_AMBIGUOUS.' }
 
 export const TOOLS = [
   {
