@@ -275,6 +275,7 @@
     "verify:binding-transaction": "node --import tsx/esm scripts/verify-binding-transaction.ts",
     "verify:session-extraction": "node --import tsx/esm scripts/verify-session-extraction.ts",
     "verify:fork-source": "node --import tsx/esm scripts/verify-fork-source.ts",
+    "verify:fork-named": "node --import tsx/esm scripts/verify-fork-named.ts",
     "verify:notification-killswitch": "node --import tsx/esm scripts/verify-notification-killswitch.ts",
     "verify:rewind-edit": "node --import tsx/esm scripts/verify-rewind-edit.tsx",
     "verify:model-mode-workspace-extraction": "node --import tsx/esm scripts/verify-model-mode-workspace-extraction.ts",

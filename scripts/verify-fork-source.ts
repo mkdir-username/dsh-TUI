@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { parseForkArgument, resolveForkSource, splitCompletedTurns } from '../src/dsh-adapter/channel/fork-source.js'
+import { latestCompletedPrefixBoundary } from '../src/dsh-adapter/sessionTree.js'
 
 const row = (id: string, title: string, kind = 'root') => ({ id, title: { text: title }, cwd: '/tmp', agentPreset: undefined, kind: { kind } })
 
@@ -53,5 +54,21 @@ assert.deepEqual(
   { cut: [{ type: 'turn/start' }, { type: 'turn/end' }, { type: 'model/selection' }], openTail: [{ type: 'turn/start' }, { type: 'user/message' }] },
 )
 assert.deepEqual(splitCompletedTurns([]), { cut: [], openTail: [] })
+
+// The cut must agree with the tree fork's own rule: same log, same completed
+// prefix. `seq` is the event's index in these fixtures, as it is on disk.
+const treeLogs: readonly (readonly string[])[] = [
+  ['permission/preset', 'turn/start', 'turn/end', 'session/color'],
+  ['turn/start', 'turn/end', 'model/selection', 'turn/start', 'user/message'],
+  ['permission/preset', 'turn/start', 'user/message', 'assistant/message', 'turn/end', 'session/title', 'request/header'],
+  ['turn/start', 'turn/end', 'turn/start', 'user/message', 'assistant/message', 'turn/end', 'turn/start'],
+]
+for (const types of treeLogs) {
+  const events = types.map((type, seq) => ({ type, seq }))
+  const boundary = latestCompletedPrefixBoundary(events as never)
+  const { cut, openTail } = splitCompletedTurns(events)
+  assert.equal(cut.length + openTail.length, events.length, 'the split covers every event')
+  if (boundary !== undefined) assert.equal(cut.length, boundary + 1, `the cut matches the tree boundary for ${types.join(',')}`)
+}
 
 console.log('verify:fork-source OK')

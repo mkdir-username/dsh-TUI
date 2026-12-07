@@ -434,6 +434,7 @@ async function verify(compression: 'zstd' | 'none'): Promise<SessionId> {
           settleCompaction: async () => {},
           notify: text => { notices.push(text) },
           source: () => resumed.agent.session,
+          listSessions: async () => [],
           createDetachedHandle: async create => {
             const handle = await create()
             forks.push(handle)
@@ -873,6 +874,7 @@ async function verifyCutPolicyReplay(): Promise<void> {
         settleCompaction: async () => {},
         notify: () => {},
         source: () => forkSource,
+        listSessions: async () => [],
         createDetachedHandle: async create => {
           const handle = await create()
           forks.push(handle)
