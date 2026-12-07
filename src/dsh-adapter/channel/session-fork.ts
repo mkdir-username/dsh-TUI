@@ -16,6 +16,7 @@ import { holdsNoConversation, latestPolicyFacts, replayPolicyFacts } from '../se
 import { attachSessionToWorkspace } from '../workspace.js'
 import { reserveMount, type MountReservation } from '../../sessionMounts.js'
 import { mountFailureText } from '../../sessions/resumeFailure.js'
+import { resumeCommand } from '../resume-hint.js'
 import { parseForkArgument, resolveForkSource, splitCompletedTurns } from './fork-source.js'
 import type { ChannelOwner } from './owner.js'
 import type { ChannelState } from './types.js'
@@ -250,11 +251,9 @@ export function createForkSessionAction(
       // user's to resume somewhere else.
       reservation.abandon()
     }
-    const profile = resolveDshProfileName()
-    const boot = profile === undefined ? 'dsh --config cordis.yml' : `dsh --profile ${profile}`
-    const command = process.platform === 'win32'
-      ? `dsh-tui --resume ${childId}`
-      : `DSH_TUI_RESUME_SESSION=${childId} ${boot}`
+    // The same command a giving-up restart prints: the launcher owns how the
+    // copy is entered, so the notice never promises a form this launch lacks.
+    const command = resumeCommand(resolveDshProfileName(), String(childId))
     deps.notify(cutHoldsNoConversation
       ? t('fork-done-unstored', { id: String(childId) })
       : t('fork-done', { id: String(childId), command }), { timeoutMs: 8000 })

@@ -4838,69 +4838,11 @@ function disposeRootAndExit(ctx: Context, code: number): void {
 }
 
 /**
- * What a launcher wrapper (`ds`, a project script) exports to say how it was
- * invoked, so the resume hint can replay the whole launch instead of only the
- * composition.
+ * The hint's rules live beside the channel so `/fork` can print the same
+ * command a restart does; this module re-exports them for its callers.
  */
-export const LAUNCHER_ENV = 'DSH_LAUNCHER'
-
-/**
- * The real way back into a session after the TUI process is gone. The
- * package ships no `dsh-tui` bin — resuming means feeding the session id
- * through `DSH_TUI_RESUME_SESSION` (what cordis.patch.yml's `sessionId`
- * reads) and
- * booting the same profile; on Windows the repo's dsh-tui.cmd wrapper
- * does this via --resume + ~/.dsh-tui/resume.txt.
- *
- * The composition alone is not the launch: a wrapper that selected a route
- * (`--ollama`, the direct-DeepSeek barrier) also exported that route's address,
- * token and patches, and the route itself lives in the profile rather than in
- * the composition. Replaying `dsh --config cordis.yml` for such a session
- * started a process with no adapter for the route the session is pinned to,
- * and the first turn died as `no adapter registered for provider "ollama"`
- * (field evidence 2026-11-17). When the wrapper names itself through
- * {@link LAUNCHER_ENV} the hint replays it verbatim; otherwise it says the
- * route must be supplied, instead of promising a command that cannot serve it.
- *
- * A launcher that is the `ds` wrapper gets the session's own name (`-r <name>`)
- * instead of the raw id: the name is what `/resume` showed the user, and `ds`
- * resolves it back to this exact session. A long first-prompt title is not a
- * name anyone recognizes, so it keeps the id form.
- */
-export function resumeCommand(profile: string | undefined, sessionId: string, pref: ModelPref | undefined = readModelPref(), title?: string): string {
-  if (process.platform === 'win32') return `dsh-tui --resume ${sessionId}`
-  const launcher = (process.env[LAUNCHER_ENV] ?? '').trim()
-  if (launcher !== '') {
-    const name = hintSessionName(title)
-    const [command = ''] = launcher.split(/\s+/, 1)
-    // `ds -r <name>`: the wrapper owns name resolution (and its own route
-    // flags stay in front of the resume flag). Without a usable name the
-    // documented env handoff stays — an older wrapper cannot resolve `-r`.
-    if (command === 'ds' && name !== undefined) return `${launcher} -r ${posixQuote(name)}`
-    return `DSH_TUI_RESUME_SESSION=${sessionId} ${launcher}`
-  }
-  const boot = profile === undefined ? 'dsh --config cordis.yml' : `dsh --profile ${profile}`
-  // The bare composition mounts no configurable providers; naming it for a
-  // session on a launcher route would be a promise this launch cannot keep.
-  const caution = pref === undefined || pref.provider === DEFAULT_MODEL_ROUTE.provider
-    ? ''
-    : `\n(this session runs on «${pref.provider}», which the bare composition does not mount: start it with the same command you used, e.g. \`ds\`)`
-  return `DSH_TUI_RESUME_SESSION=${sessionId} ${boot}${caution}`
-}
-
-/** Longest title repeated in the hint; longer ones are first-prompt excerpts. */
-const MAX_HINT_NAME = 100
-
-/** The name `/resume` showed, folded to one line fit for a command argument. */
-export function hintSessionName(title: string | undefined): string | undefined {
-  const name = (title ?? '').replace(/\s+/g, ' ').trim()
-  return name === '' || name.length > MAX_HINT_NAME ? undefined : name
-}
-
-/** A value as one POSIX shell word, so a title with quotes stays copy-pasteable. */
-export function posixQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`
-}
+import { resumeCommand } from './resume-hint.js'
+export { LAUNCHER_ENV, hintSessionName, posixQuote, resumeCommand } from './resume-hint.js'
 
 /**
  * Dispose the Cordis tree, then run a process-level handoff action. The
