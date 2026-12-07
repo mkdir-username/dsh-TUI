@@ -41,25 +41,36 @@ interface ForkSource {
 /**
  * Read the catalog, but never let the full pass gate the command: a match in
  * any partial batch answers at once, and a miss answers at the timeout.
+ *
+ * The first batch carries a fallback title (the workspace name) for rows whose
+ * log has not been read yet; the real title arrives row by row through the
+ * enrichment callback, so a title query must watch both streams.
  */
 async function listedRows(
-  list: (onPartial?: (rows: readonly SessionSummary[]) => void) => Promise<readonly SessionSummary[]>,
+  list: (
+    onEnriched?: (row: SessionSummary) => void,
+    onPartial?: (rows: readonly SessionSummary[]) => void,
+  ) => Promise<readonly SessionSummary[]>,
   query: string,
 ): Promise<readonly SessionSummary[]> {
   return await new Promise<readonly SessionSummary[]>((resolve) => {
     let settled = false
-    let latest: readonly SessionSummary[] | undefined
+    let latest: readonly SessionSummary[] = []
     const settle = (rows: readonly SessionSummary[]): void => {
       if (settled) return
       settled = true
       clearTimeout(timer)
       resolve(rows)
     }
-    const timer = setTimeout(() => settle(latest ?? []), LOCAL_LIST_TIMEOUT_MS)
-    void list((partial) => {
-      latest = partial
-      if (resolveForkSource(partial, query).kind !== 'missing') settle(partial)
-    }).then((all) => settle(all), () => settle(latest ?? []))
+    const consider = (rows: readonly SessionSummary[]): void => {
+      latest = rows
+      if (resolveForkSource(rows, query).kind !== 'missing') settle(rows)
+    }
+    const timer = setTimeout(() => settle(latest), LOCAL_LIST_TIMEOUT_MS)
+    void list(
+      row => consider(latest.map(previous => previous.id === row.id ? row : previous)),
+      rows => consider(rows),
+    ).then(all => settle(all), () => settle(latest))
   })
 }
 
@@ -73,7 +84,10 @@ export function createForkSessionAction(
     notify: ChannelState['notify']
     source(): Session
     createDetachedHandle(create: () => Promise<AgentHandle>): Promise<{ handle: AgentHandle; release(): Promise<void> }>
-    listSessions(onPartial?: (rows: readonly SessionSummary[]) => void): Promise<readonly SessionSummary[]>
+    listSessions(
+      onEnriched?: (row: SessionSummary) => void,
+      onPartial?: (rows: readonly SessionSummary[]) => void,
+    ): Promise<readonly SessionSummary[]>
   },
 ) {
   return async (rawSource?: string): Promise<boolean> => {

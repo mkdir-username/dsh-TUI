@@ -747,11 +747,9 @@ export function attachDshExtensions(
     notify,
     source: () => binding.agent.session,
     createDetachedHandle,
-    // The local pass publishes first; the global one reads every log and must
-    // never gate the command (see LOCAL_LIST_TIMEOUT_MS in the action).
-    listSessions: onPartial => (core as unknown as {
-      listSessions: (onEnriched?: unknown, onPartial?: (rows: readonly SessionSummary[]) => void) => Promise<readonly SessionSummary[]>
-    }).listSessions(undefined, onPartial),
+    // The local pass publishes first, and the global one reads every log — so
+    // a match answers as soon as it appears and never waits for the full pass.
+    listSessions: (onEnriched, onPartial) => state.listSessions(onEnriched, onPartial),
   })
 
   const manualCompaction = createManualCompaction(ctx, state, {
