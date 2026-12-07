@@ -577,11 +577,11 @@ export interface ChannelUi {
    * point). Null = refused (the channel notified why).
    */
   rewindToNode(sessionId: string, seq: number | 'tip', mode?: 'rewind' | 'fork'): Promise<{ childId: string; text: string } | null>
-  /** `/fork <name|id>`: a copy of the NAMED session, adopted in the foreground. */
-  forkSessionByName(argument: string): Promise<boolean>
-  /** `/fork`: fork the current session at its tip into a persisted copy the
-   *  user enters via `/resume` — the live session keeps running untouched. */
-  forkSession(): Promise<boolean>
+  /** `/fork [name|id]`: fork the current session at its tip into a persisted
+   *  copy the user enters via `/resume`; with an argument, copy THAT stored
+   *  session instead, matched by title, id or id prefix. Either way the live
+   *  session keeps running untouched — nothing is switched, adopted or renamed. */
+  forkSession(rawSource?: string): Promise<boolean>
   /** Switch the live agent to a persisted session, replaying its history. */
   resumeTo(sessionId: string): Promise<ResumeResult>
   /** Start a fresh conversation (`/new`): a brand-new agent + session, the

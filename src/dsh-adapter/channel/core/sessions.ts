@@ -21,6 +21,7 @@ import { beginListingSnapshot, readListingSnapshot } from '../../../sessions/lis
 import type { ChannelActionDelegates } from '../action-readiness.js'
 import type { ChannelOwner } from '../owner.js'
 import { createSessionListing } from '../session-listing.js'
+import { parseForkArgument } from '../fork-source.js'
 import type { ChannelLaunchOptions } from '../state.js'
 import type { SessionSummary, TuiRewindMode } from '../../../adapter/ports/channel-session.js'
 import type { ChannelState, ChatRow, ResumeResult } from '../types.js'
@@ -206,9 +207,14 @@ export function createCoreSessionActions(deps: {
     /**
      * `/fork`: a persisted copy of the bound session under a new id; the live
      * session keeps running untouched (the DSH `/fork` semantics). The notice
-     * names how to enter the copy.
+     * names how to enter the copy. A named source belongs to the DSH extension
+     * — this core serves one backend's catalog and cannot read another log.
      */
-    async forkSession() {
+    async forkSession(rawSource?: string) {
+      if (parseForkArgument(rawSource ?? '') !== undefined) {
+        notify(t('fork-named-unsupported'), { color: 'warning', timeoutMs: 8000 })
+        return false
+      }
       const fork = caps().fork
       if (fork === undefined) { unavailable('fork'); return false }
       if (deps.state().working) {

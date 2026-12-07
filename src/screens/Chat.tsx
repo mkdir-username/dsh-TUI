@@ -3653,12 +3653,11 @@ export function Chat({
       }
       case 'fork': {
         // No argument: a tip fork of this session (kimi-code semantics) the user
-        // enters via /resume. With a name: a copy of THAT session, adopted here
-        // and renamed `<name>_N`.
+        // enters via /resume. With a name: a copy of THAT stored session, in the
+        // same detached way — nothing here switches or renames either session.
         setHelpOpen(false)
         const named = rawInput.trim()
-        if (named === '') void channel.forkSession()
-        else void channel.forkSessionByName(named)
+        void channel.forkSession(named === '' ? undefined : named)
         return true
       }
       case 'exit':

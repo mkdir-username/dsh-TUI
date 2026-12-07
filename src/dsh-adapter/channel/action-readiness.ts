@@ -11,7 +11,6 @@ export type ChannelActionDelegates = Pick<ChannelState,
   | 'rewindTo'
   | 'rewindToNode'
   | 'forkSession'
-  | 'forkSessionByName'
   | 'resumeTo'
   | 'newSession'
   | 'listWorkspaces'
@@ -91,8 +90,7 @@ export function createChannelActionMethods(
     loadOlder: () => getReadyActions().loadOlder(),
     rewindTo: (row, mode = null) => getReadyActions().rewindTo(row, mode),
     rewindToNode: (sessionId, seq, mode = 'rewind') => getReadyActions().rewindToNode(sessionId, seq, mode),
-    forkSession: () => getReadyActions().forkSession(),
-    forkSessionByName: argument => getReadyActions().forkSessionByName(argument),
+    forkSession: source => getReadyActions().forkSession(source),
     resumeTo: sessionId => getReadyActions().resumeTo(sessionId),
     newSession: () => getReadyActions().newSession(),
     listWorkspaces: () => getReadyActions().listWorkspaces(),
@@ -214,7 +212,6 @@ export function createUnavailableActionDelegates(
     rewindTo: () => refuseAsync('rewind', null),
     rewindToNode: () => refuseAsync('tree', null),
     forkSession: () => refuseAsync('fork', false),
-    forkSessionByName: () => refuseAsync('fork', false),
     resumeTo: () => refuseAsync('resume', { ok: false, reason: 'unavailable' } as const),
     newSession: () => refuseAsync('new', false),
     listWorkspaces: () => refuseAsync('workspace', []),

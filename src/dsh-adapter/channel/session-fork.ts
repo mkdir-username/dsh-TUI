@@ -2,20 +2,66 @@ import type { AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId, type Session, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { randomUUID } from 'node:crypto'
+import type { SessionSummary } from '../../adapter/ports/channel-session.js'
 import { t } from '../../i18n.js'
 import { WORKING_GATE_NOTICES } from '../../commands.js'
 import { resolveDshProfileName } from '../../update.js'
+import { recordedModelRoute, type ModelRoute } from '../../modelRoute.js'
 import { appendSessionTitle, liveSessionCreateOptions, sliceLiveSessionSeed, snapshotLiveSessionEvents } from '../compat/index.js'
+import { readStoredSession, type SessionReader, type StoredSession } from '../compat/persistence.js'
 import { createFreshAgent, isUnstoredFreshSession } from '../fresh-agent.js'
+import { resolveRecordedPreset } from '../preset-resolution.js'
 import { composePreset, runningPresetOf } from '../presets.js'
 import { holdsNoConversation, latestPolicyFacts, replayPolicyFacts } from '../session-seed.js'
 import { attachSessionToWorkspace } from '../workspace.js'
 import { reserveMount, type MountReservation } from '../../sessionMounts.js'
 import { mountFailureText } from '../../sessions/resumeFailure.js'
+import { parseForkArgument, resolveForkSource, splitCompletedTurns } from './fork-source.js'
 import type { ChannelOwner } from './owner.js'
 import type { ChannelState } from './types.js'
 
 type ForkState = Pick<ChannelState, 'working' | 'cwd' | 'provider' | 'model' | 'modelDisplay' | 'sessionTitle'>
+
+/** Resolution is cached-then-local on purpose: the global catalog reads every log (minutes). */
+const LOCAL_LIST_TIMEOUT_MS = 5000
+
+/** What a fork copies: one session's identity, recorded settings and log prefix. */
+interface ForkSource {
+  readonly sessionId: SessionId
+  readonly title: string
+  readonly cwd: string
+  /** Preset recorded by the source; absent means "whatever this terminal composes". */
+  readonly preset: string | undefined
+  /** Route recorded in the copied prefix; absent means "whatever this terminal uses". */
+  readonly route: ModelRoute | undefined
+  readonly neverStored: boolean
+  readonly cut: readonly SessionEvent[]
+}
+
+/**
+ * Read the catalog, but never let the full pass gate the command: a match in
+ * any partial batch answers at once, and a miss answers at the timeout.
+ */
+async function listedRows(
+  list: (onPartial?: (rows: readonly SessionSummary[]) => void) => Promise<readonly SessionSummary[]>,
+  query: string,
+): Promise<readonly SessionSummary[]> {
+  return await new Promise<readonly SessionSummary[]>((resolve) => {
+    let settled = false
+    let latest: readonly SessionSummary[] | undefined
+    const settle = (rows: readonly SessionSummary[]): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(rows)
+    }
+    const timer = setTimeout(() => settle(latest ?? []), LOCAL_LIST_TIMEOUT_MS)
+    void list((partial) => {
+      latest = partial
+      if (resolveForkSource(partial, query).kind !== 'missing') settle(partial)
+    }).then((all) => settle(all), () => settle(latest ?? []))
+  })
+}
 
 /** Create a detached `/fork` copy without adopting it into the foreground. */
 export function createForkSessionAction(
@@ -27,9 +73,10 @@ export function createForkSessionAction(
     notify: ChannelState['notify']
     source(): Session
     createDetachedHandle(create: () => Promise<AgentHandle>): Promise<{ handle: AgentHandle; release(): Promise<void> }>
+    listSessions(onPartial?: (rows: readonly SessionSummary[]) => void): Promise<readonly SessionSummary[]>
   },
 ) {
-  return async (): Promise<boolean> => {
+  return async (rawSource?: string): Promise<boolean> => {
     const agents = ctx.get('agents') as
       | { create(options: CreateAgentOptions): Promise<AgentHandle> }
       | undefined
@@ -37,27 +84,100 @@ export function createForkSessionAction(
       deps.notify(t('fork-unavailable'), { color: 'error' })
       return false
     }
-    if (state.working) {
-      deps.notify(t(WORKING_GATE_NOTICES.fork), { color: 'warning' })
+    const entrySession = deps.source()
+    const named = rawSource === undefined ? undefined : parseForkArgument(rawSource)
+    if (rawSource !== undefined && named === undefined) {
+      deps.notify(t('fork-session-empty'), { color: 'warning', timeoutMs: 8000 })
       return false
     }
-    await deps.settleCompaction()
-    const source = deps.source()
-    let seed: readonly SessionEvent[]
-    let cut: readonly SessionEvent[]
-    const neverUsed = isUnstoredFreshSession(source)
-    try {
-      cut = neverUsed ? snapshotLiveSessionEvents(source) : sliceLiveSessionSeed(source)
-      seed = neverUsed || holdsNoConversation(cut) ? [] : cut
-    } catch (error) {
-      deps.notify(t('fork-failed', { err: error instanceof Error ? error.message : String(error) }), { color: 'error' })
-      return false
+
+    /** This session at its tip — the default `/fork`, and the named-to-self case. */
+    const liveSource = async (): Promise<ForkSource | undefined> => {
+      if (state.working) {
+        deps.notify(t(WORKING_GATE_NOTICES.fork), { color: 'warning' })
+        return undefined
+      }
+      await deps.settleCompaction()
+      const neverStored = isUnstoredFreshSession(entrySession)
+      try {
+        return {
+          sessionId: entrySession.id,
+          title: state.sessionTitle,
+          cwd: state.cwd,
+          preset: runningPresetOf(entrySession),
+          route: undefined,
+          neverStored,
+          cut: neverStored ? snapshotLiveSessionEvents(entrySession) : sliceLiveSessionSeed(entrySession),
+        }
+      } catch (error) {
+        deps.notify(t('fork-failed', { err: error instanceof Error ? error.message : String(error) }), { color: 'error' })
+        return undefined
+      }
     }
+
+    /**
+     * A stored session named by title or id. Read WITHOUT healing: the promise
+     * of this command is that the source is copied, not repaired in place.
+     */
+    const namedSource = async (query: string): Promise<ForkSource | undefined> => {
+      let rows: readonly SessionSummary[]
+      try {
+        rows = await listedRows(deps.listSessions, query)
+      } catch (error) {
+        deps.notify(t('fork-failed', { err: error instanceof Error ? error.message : String(error) }), { color: 'error', timeoutMs: 8000 })
+        return undefined
+      }
+      const match = resolveForkSource(rows, query)
+      if (match.kind === 'missing') {
+        deps.notify(t('fork-session-not-found', { name: query }), { color: 'error', timeoutMs: 8000 })
+        return undefined
+      }
+      if (match.kind === 'ambiguous') {
+        const list = match.rows.slice(0, 5).map(row => `${row.title.text.trim()} (${row.id.slice(0, 8)})`).join(', ')
+        deps.notify(t('fork-session-ambiguous', { name: query, list }), { color: 'warning', timeoutMs: 10000 })
+        return undefined
+      }
+      const row = match.row
+      if (row.id === String(entrySession.id)) return liveSource()
+      const persistence = ctx.get('sessionPersistence') as SessionReader | undefined
+      if (!persistence || (typeof persistence.open !== 'function' && typeof persistence.load !== 'function')) {
+        deps.notify(t('fork-unavailable'), { color: 'error' })
+        return undefined
+      }
+      let loaded: StoredSession
+      try {
+        loaded = await readStoredSession(persistence, SessionId(row.id))
+      } catch (error) {
+        deps.notify(t('fork-session-unreadable', { name: query, err: error instanceof Error ? error.message : String(error) }), { color: 'error', timeoutMs: 8000 })
+        return undefined
+      }
+      const { cut, openTail } = splitCompletedTurns(loaded.events)
+      // A turn still open in the source is copied only when nothing human is
+      // waiting in it: half a prompt would fork into a conversation nobody had.
+      if (openTail.length > 0 && !holdsNoConversation(openTail)) {
+        deps.notify(t('fork-session-open-turn', { name: query }), { color: 'warning', timeoutMs: 10000 })
+        return undefined
+      }
+      return {
+        sessionId: SessionId(row.id),
+        title: row.title.text,
+        cwd: loaded.meta.cwd ?? (row.cwd === '' ? state.cwd : row.cwd),
+        preset: resolveRecordedPreset({ header: loaded.meta, events: cut }) ?? runningPresetOf(entrySession),
+        route: recordedModelRoute(cut),
+        neverStored: false,
+        cut,
+      }
+    }
+
+    const fork = named === undefined ? await liveSource() : await namedSource(named)
+    if (fork === undefined) return false
     // A policy-only cut starts fresh; seeded creation would publish it immediately.
+    const seed: readonly SessionEvent[] = fork.neverStored || holdsNoConversation(fork.cut) ? [] : [...fork.cut]
     const cutHoldsNoConversation = seed.length === 0
-    const policyFacts = cutHoldsNoConversation ? latestPolicyFacts(cut) : []
+    const policyFacts = cutHoldsNoConversation ? latestPolicyFacts(fork.cut) : []
     const childId = SessionId(randomUUID())
-    const forkComposed = await composePreset(ctx, runningPresetOf(source))
+    const forkComposed = await composePreset(ctx, fork.preset)
+    const route = { provider: fork.route?.provider ?? state.provider, model: fork.route?.model ?? state.model }
     // Reserve BEFORE the factory, and hold it past `detached.release()`.
     //
     // A forked child is driven by this process for the whole creation and then
@@ -74,19 +194,20 @@ export function createForkSessionAction(
       detached = await deps.createDetachedHandle(() => cutHoldsNoConversation
         ? createFreshAgent(ctx, agents, {
           sessionId: childId,
-          meta: { cwd: state.cwd, ...(forkComposed.agentPreset === undefined ? {} : { agentPreset: forkComposed.agentPreset }) },
-          agentOptions: { provider: state.provider, model: state.model },
+          meta: { cwd: fork.cwd, ...(forkComposed.agentPreset === undefined ? {} : { agentPreset: forkComposed.agentPreset }) },
+          agentOptions: route,
           setup: forkComposed.setup,
         })
         : agents.create(liveSessionCreateOptions({
           sessionId: childId,
           seed,
-          runtimeSession: source,
+          // A format probe, not provenance: the copied log comes from `seed`.
+          runtimeSession: entrySession,
           inheritedCount: seed.length,
-          cwd: state.cwd,
-          parentSession: source.id,
+          cwd: fork.cwd,
+          parentSession: fork.sessionId,
           agentPreset: forkComposed.agentPreset,
-          agentOptions: { provider: state.provider, model: state.model },
+          agentOptions: route,
           setup: forkComposed.setup,
         })))
     } catch {
@@ -97,7 +218,7 @@ export function createForkSessionAction(
     if (cutHoldsNoConversation) replayPolicyFacts(detached.handle.agent.session, policyFacts)
     if (!deps.owner.current()) { await detached.release(); reservation.abandon(); return false }
     try {
-      await attachSessionToWorkspace(ctx, state.cwd, childId)
+      await attachSessionToWorkspace(ctx, fork.cwd, childId)
     } catch (error) {
       deps.notify(t('fork-attach-failed', { err: error instanceof Error ? error.message : String(error) }), { color: 'warning', timeoutMs: 8000 })
     }
@@ -108,8 +229,8 @@ export function createForkSessionAction(
       ctx.logger.warn('dsh-tui: forked session dispose failed: %o', error)
     }
     try {
-      const sourceTitle = state.sessionTitle.trim()
-      appendSessionTitle(String(childId), `Fork: ${sourceTitle === '' ? String(source.id).slice(0, 8) : sourceTitle}`)
+      const sourceTitle = fork.title.trim()
+      appendSessionTitle(String(childId), `Fork: ${sourceTitle === '' ? String(fork.sessionId).slice(0, 8) : sourceTitle}`)
     } finally {
       // The offline title write is the last touch; from here the fork is the
       // user's to resume somewhere else.

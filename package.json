@@ -274,7 +274,6 @@
     "verify:adapter-channel": "node --import tsx/esm scripts/verify-adapter-channel.ts",
     "verify:binding-transaction": "node --import tsx/esm scripts/verify-binding-transaction.ts",
     "verify:session-extraction": "node --import tsx/esm scripts/verify-session-extraction.ts",
-    "verify:fork-by-name": "node --import tsx/esm scripts/verify-fork-by-name.ts",
     "verify:fork-source": "node --import tsx/esm scripts/verify-fork-source.ts",
     "verify:notification-killswitch": "node --import tsx/esm scripts/verify-notification-killswitch.ts",
     "verify:rewind-edit": "node --import tsx/esm scripts/verify-rewind-edit.tsx",
