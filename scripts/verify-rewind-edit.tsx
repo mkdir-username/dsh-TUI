@@ -232,7 +232,7 @@ async function verify(fullscreen: boolean, columns: number, entry: 'slash' | 'es
       const turn = source.snapshotEvents().filter(event => event.type === 'turn/start').length + 1
       appendReply(source, turn, createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'later prompt' }] }))
       const boundary = source.snapshotEvents().findLast(event => event.type === 'user/message')!.seq
-      assert.equal(await channel.rewindToNode(String(source.id), boundary, 'fork'), '', 'tree fork keeps the draft empty')
+      assert.equal((await channel.rewindToNode(String(source.id), boundary, 'fork'))?.text, '', 'tree fork keeps the draft empty')
       assert.ok(await settled(() => forks.length === 1), 'tree fork created the child')
       const child = forks[0]!
       const foldQueue = (events: readonly SessionEvent[]) => events.reduce((pending: UserMessage[], event) => event.type === 'agent/inbox/spliced'
@@ -249,7 +249,7 @@ async function verify(fullscreen: boolean, columns: number, entry: 'slash' | 'es
       const originalEvents = current.snapshotEvents()
       if (entry === 'tree') {
         const row = channel.rows.findLast(row => row.kind === 'user')!
-        assert.equal(await channel.rewindToNode(String(current.id), row.seq!, 'rewind'), prompt)
+        assert.equal((await channel.rewindToNode(String(current.id), row.seq!, 'rewind'))?.text, prompt)
         // The tree action returns its draft to the UI; this case exercises
         // that backend sibling without coupling to the tree browser layout.
         //

@@ -611,7 +611,7 @@ async function verify(compression: 'zstd' | 'none'): Promise<SessionId> {
       const treeChannel = createChannel(ctx, treeSource.agent, { handle: treeSource, cwd: root, provider: 'scripted', model: 'scripted', activity: false })
       try {
         const row = treeChannel.rows.filter(row => row.kind === 'user' && row.label === undefined)[index]!
-        assert.equal(await treeChannel.rewindToNode(String(treeSource.agent.session.id), row.seq!, 'rewind'), row.text)
+        assert.equal((await treeChannel.rewindToNode(String(treeSource.agent.session.id), row.seq!, 'rewind'))?.text, row.text)
         const child = ctx.agents.get(SessionId(treeChannel.agentId))!
         assert.equal(isUnstoredFreshSession(child.session), index === 0, 'tree chooses fresh or seeded creation from the actual cut')
         await sleep(250) // 固定窗:探针 — an empty child must stay absent beyond JSONL's 200ms drain timer.
