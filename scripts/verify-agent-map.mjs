@@ -121,5 +121,6 @@ const hookSource = readFileSync(join(root, 'scripts/git/pre-commit.sh'), 'utf8')
 assert.match(hookSource, /agent-map\.mjs --validate/, 'the commit hook validates the map')
 assert.match(hookSource, /agent-map\.mjs --check --staged/, 'the commit hook prints the proving gates for the staged change')
 assert.ok(existsSync(join(root, 'scripts/install-git-hooks.mjs')), 'the hook installer exists')
+assert.match(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.prepare, /install-git-hooks\.mjs --auto/, 'the install lifecycle puts the hook in place, so a fresh clone needs no memory')
 
 console.log('verify:agent-map OK')

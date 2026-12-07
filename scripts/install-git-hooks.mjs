@@ -5,6 +5,7 @@
  *
  *   node scripts/install-git-hooks.mjs           # install (idempotent)
  *   node scripts/install-git-hooks.mjs --check   # exit 1 when not installed
+ *   node scripts/install-git-hooks.mjs --auto    # from `prepare`: never fails an install
  *
  * The hooks live in `scripts/git/` and are symlinked into this clone's git
  * hooks directory. The global core.hooksPath delegates there, so the machine's
@@ -31,7 +32,14 @@ function state(target, expected) {
 
 function main() {
   const checkOnly = process.argv.includes('--check')
-  const directory = hooksDirectory()
+  const auto = process.argv.includes('--auto')
+  let directory
+  try {
+    directory = hooksDirectory()
+  } catch {
+    console.log('git hooks: not a git worktree, nothing to install')
+    return
+  }
   const entries = HOOKS.map(name => {
     const source = join('scripts', 'git', `${name}.sh`)
     if (!existsSync(join(root, source))) throw new Error(`${source} is missing`)
@@ -51,7 +59,12 @@ function main() {
     return
   }
 
-  if (foreign.length > 0) throw new Error(`${foreign.map(entry => entry.target).join(', ')} exists and is not this repository's hook; move it away first`)
+  if (foreign.length > 0) {
+    const message = `${foreign.map(entry => entry.target).join(', ')} exists and is not this repository's hook; move it away first`
+    if (!auto) throw new Error(message)
+    console.log(`git hooks: ${message}`)
+    return
+  }
   if (missing.length === 0) {
     console.log(`git hooks already installed in ${directory}`)
     return
