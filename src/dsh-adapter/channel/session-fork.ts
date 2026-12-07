@@ -270,17 +270,19 @@ export function createForkSessionAction(
     }
     // The same command a giving-up restart prints: the launcher owns how the
     // copy is entered, so the notice never promises a form this launch lacks.
-    // No title is passed: `ds -r <name>` would put a user-typed name back into
-    // the one line that must stay short enough to render under the prompt.
+    // No title is passed: the copy is entered by id, and a name would put
+    // user-typed text back into the one line that must render under the prompt.
     const command = resumeCommand(resolveDshProfileName(), String(childId))
     const report = t('fork-done', { command })
     // A command wider than the prompt row is not printed half-cut: the in-TUI
-    // entry names the same copy and always fits.
+    // entry names the same copy and always fits. The id is full — a short id of
+    // a copy made a moment ago is not in the session index yet and resolves to
+    // nothing, so the fallback would name a session `/resume` cannot open.
     deps.notify(cutHoldsNoConversation
       ? t('fork-done-unstored')
       : [...report].length <= NOTICE_COLUMNS
         ? report
-        : t('fork-done-inline', { id: String(childId).slice(0, 8) }), { timeoutMs: 8000 })
+        : t('fork-done-inline', { id: String(childId) }), { timeoutMs: 8000 })
     return true
   }
 }

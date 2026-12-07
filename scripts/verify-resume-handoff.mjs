@@ -35,12 +35,14 @@ function check(name, ok, extra = '') {
 }
 
 try {
-  // 1. A named launcher is replayed whole — route flags and all.
+  // 1. A named launcher is replayed whole — route flags and all — and takes the
+  //    id when there is no name to resolve: a `/fork` copy arrives unnamed, and
+  //    its id needs no session-index entry to open.
   process.env[LAUNCHER_ENV] = 'ds --ollama'
   const replayed = resumeCommand(undefined, SESSION, OLLAMA)
   check(
-    'named launcher is replayed verbatim',
-    replayed === `DSH_TUI_RESUME_SESSION=${SESSION} ds --ollama`,
+    'named launcher resumes by id',
+    replayed === `ds --ollama -r ${SESSION}`,
     replayed,
   )
 
@@ -57,8 +59,8 @@ try {
   const folded = resumeCommand(undefined, SESSION, OLLAMA, '  Аудит   требований\nCRITICAL_EDIT  ')
   check('ds hint folds a multi-line title to one line', folded === "ds --ollama -r 'Аудит требований CRITICAL_EDIT'", folded)
   const longName = resumeCommand(undefined, SESSION, OLLAMA, 'x'.repeat(101))
-  check('a first-prompt excerpt keeps the id', longName === `DSH_TUI_RESUME_SESSION=${SESSION} ds --ollama`, longName)
-  check('an empty title keeps the id', resumeCommand(undefined, SESSION, OLLAMA, '  ') === `DSH_TUI_RESUME_SESSION=${SESSION} ds --ollama`)
+  check('a first-prompt excerpt keeps the id', longName === `ds --ollama -r ${SESSION}`, longName)
+  check('an empty title keeps the id', resumeCommand(undefined, SESSION, OLLAMA, '  ') === `ds --ollama -r ${SESSION}`)
   process.env[LAUNCHER_ENV] = 'dsh-tui'
   check(
     'another launcher keeps the env handoff',

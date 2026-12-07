@@ -33,10 +33,14 @@ export const LAUNCHER_ENV = 'DSH_LAUNCHER'
  * {@link LAUNCHER_ENV} the hint replays it verbatim; otherwise it says the
  * route must be supplied, instead of promising a command that cannot serve it.
  *
- * A launcher that is the `ds` wrapper gets the session's own name (`-r <name>`)
- * instead of the raw id: the name is what `/resume` showed the user, and `ds`
- * resolves it back to this exact session. A long first-prompt title is not a
- * name anyone recognizes, so it keeps the id form.
+ * A launcher that is the `ds` wrapper gets `-r` instead of the env handoff: the
+ * wrapper resolves the argument itself and refuses loudly rather than opening a
+ * cold session. The argument is the session's own name when there is one (that
+ * is what `/resume` showed the user, and `ds` resolves it back to this exact
+ * session) and the raw id otherwise — a long first-prompt title is not a name
+ * anyone recognizes, and a `/fork` copy is made moments before it has to be
+ * entered, while its name and short id are not in the session index yet. A full
+ * id takes the resolver's id path and needs no cache at all.
  */
 /**
  * The command that starts a release installed under `~/.dsh/runtime`.
@@ -58,10 +62,12 @@ export function resumeCommand(profile: string | undefined, sessionId: string, pr
   if (launcher !== '') {
     const name = hintSessionName(title)
     const [command = ''] = launcher.split(/\s+/, 1)
-    // `ds -r <name>`: the wrapper owns name resolution (and its own route
-    // flags stay in front of the resume flag). Without a usable name the
-    // documented env handoff stays — an older wrapper cannot resolve `-r`.
-    if (command === 'ds' && name !== undefined) return `${launcher} -r ${posixQuote(name)}`
+    // `ds -r`: the wrapper owns resolution (its route flags stay in front of the
+    // resume flag) and refuses loudly instead of dropping into a cold session.
+    // A `/fork` copy arrives without a name and takes the raw id: the session
+    // index refreshes on a listing, so a name or a short id of a copy made a
+    // moment ago still resolves to nothing, while a full id needs no cache.
+    if (command === 'ds') return `${launcher} -r ${name === undefined ? sessionId : posixQuote(name)}`
     return `DSH_TUI_RESUME_SESSION=${sessionId} ${launcher}`
   }
   const boot = profile === undefined ? managedEntry() ?? 'dsh --config cordis.yml' : `dsh --profile ${profile}`

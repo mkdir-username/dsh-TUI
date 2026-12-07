@@ -129,7 +129,7 @@ try {
   assert.ok(!notices[0]!.includes('\n'), 'the report is one line')
   assert.ok(stringWidth(notices[0]!) <= 77, `the report fits 80 columns (got ${stringWidth(notices[0]!)} cells)`)
   assert.ok(
-    notices[0]!.includes(`DSH_TUI_RESUME_SESSION=${String(childId)} ds`),
+    notices[0]!.includes(`ds -r ${String(childId)}`),
     'the notice prints the launcher command that enters the copy',
   )
   assert.equal(child.agent.session.header.parentSession, sourceId, 'the child records the NAMED source as its parent')
@@ -228,7 +228,7 @@ try {
   assert.ok(!twinNotices[0]!.includes('\n'), 'the report stays one line')
   assert.ok(stringWidth(twinNotices[0]!) <= 77, `and fits 80 columns (got ${stringWidth(twinNotices[0]!)} cells)`)
   assert.ok(
-    twinNotices[0]!.includes(`DSH_TUI_RESUME_SESSION=${String(twinChildren[0]!.agent.session.id)} ds`),
+    twinNotices[0]!.includes(`ds -r ${String(twinChildren[0]!.agent.session.id)}`),
     'and carries the command that enters the copy',
   )
 
@@ -285,7 +285,7 @@ try {
   const managedId = String(managedChildren[0]!.agent.session.id)
   assert.equal(
     managedNotices[0],
-    `forked · /resume ${managedId.slice(0, 8)}`,
+    `forked · /resume ${managedId}`,
     'and the report falls back to the in-TUI entry rather than a command cut by the row',
   )
   assert.ok(stringWidth(managedNotices[0]!) <= 77, `the fallback fits 80 columns (got ${stringWidth(managedNotices[0]!)} cells)`)
