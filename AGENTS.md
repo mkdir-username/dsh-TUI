@@ -62,13 +62,16 @@ pnpm verify:package # Complete npm tarball targets + entry-point import smoke ch
 pnpm smoke # General headless screen-assembly smoke check
 pnpm agent:check # Changed paths → areas → the curated commands that prove them
 pnpm agent:map --where "<symptom>" # Symptom → areas, canonical files, gates (English or Russian keywords)
+pnpm hooks:install # Link pre-commit into this clone; it validates the map and prints the proving gates
 ```
 
 `pnpm agent:check` reads [docs/agent/map.json](docs/agent/map.json): curated areas with the commands that prove them,
 validated by `pnpm verify:agent-map` (every command must still resolve, and a gate must either import source or say
 how it proves its area instead). A path outside every area is reported as `unmapped` with a `pnpm verify:build`
 fallback — it never inherits a neighbour's gates. The map routes; it does not replace `verify:build` and it is not a
-text search.
+text search. It also sits on the commit path rather than on memory: `pnpm hooks:install` links `scripts/git/pre-commit.sh`
+into the clone, that hook stops a commit whose map no longer validates and prints the proving gates for the staged
+change, and `verify:agent-map` fails in `verify:build` when the wiring or the map drifts.
 
 The repository **has no root-level `test` or `lint` scripts** — do not claim to have run them. The static gate is the TypeScript build; behavioral verification relies on focused regression scripts and reproduction environments. Most scripts invoked with plain `node` import `lib/types/`, so run `pnpm build` first; scripts that import TypeScript source declare `node --import tsx/esm <script>` in their headers. Do not infer the input layer from the file extension (`verify-themes.mjs` actually imports `src/` through tsx). `scripts/` also contains forensic/interactive tools (heap analysis, PTY probes, replay capture, performance probes); these are not bounded tests, so do not run them all as a suite.
 

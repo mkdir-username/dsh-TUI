@@ -5,6 +5,8 @@
  */
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { areaCoverage, gatesFor, loadMap, MAP_PATH, matchAreas, readPackageScripts, reachSources, resolvePaths, validateMap } from './lib/agent-map.mjs'
 
@@ -112,5 +114,12 @@ if (partialIds.length > 0) {
 const validated = run(['--validate'])
 assert.equal(validated.status, 0, `agent:map --validate must exit 0: ${validated.stderr}`)
 assert.match(validated.stdout, /\d+ areas, \d+ gate commands/, 'the validator reports the map size')
+
+// The map rides on the commit path, not on someone remembering to ask: the hook
+// validates it and prints the proving gates, the installer puts the hook in place.
+const hookSource = readFileSync(join(root, 'scripts/git/pre-commit.sh'), 'utf8')
+assert.match(hookSource, /agent-map\.mjs --validate/, 'the commit hook validates the map')
+assert.match(hookSource, /agent-map\.mjs --check --staged/, 'the commit hook prints the proving gates for the staged change')
+assert.ok(existsSync(join(root, 'scripts/install-git-hooks.mjs')), 'the hook installer exists')
 
 console.log('verify:agent-map OK')
