@@ -110,6 +110,10 @@ try {
     },
   )
 
+  // A launcher that names itself decides the entry command, so the printed
+  // line can actually be pasted: the removed `dsh --config` form died with
+  // "profile is required" and left the copy unreachable.
+  process.env.DSH_LAUNCHER = 'ds'
   assert.equal(await fork('"Named fork source"'), true, 'the named /fork completes')
   assert.equal(children.length, 1, 'and creates exactly one child')
   assert.equal(notices.length, 1, 'and speaks once')
@@ -119,6 +123,11 @@ try {
   const child = children[0]!
   await ctx.sessions.flush(child.agent.session)
   const childId = child.agent.session.id
+  assert.equal(
+    notices[0]!.split('Enter the fork in a new process: ')[1],
+    `DSH_TUI_RESUME_SESSION=${String(childId)} ds`,
+    'the notice prints the launcher command that enters the copy',
+  )
   assert.equal(child.agent.session.header.parentSession, sourceId, 'the child records the NAMED source as its parent')
   assert.equal(child.agent.session.header.isSeeded, true, 'and marks itself seeded')
   assert.ok(
