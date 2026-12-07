@@ -49,6 +49,7 @@ const GATES = [
   'verify:session-title-optional',
   'verify:boundary',
   'verify:script-home-isolation',
+  'verify:agent-map',
   'verify:agent-domain',
   'verify:contract',
   'verify:claude-contract',

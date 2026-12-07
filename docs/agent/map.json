@@ -1,0 +1,934 @@
+{
+  "version": 1,
+  "areas": [
+    {
+      "id": "statusline",
+      "keywords": [
+        "statusline",
+        "status line",
+        "status bar",
+        "footer",
+        "статуслайн",
+        "статус-лайн",
+        "футер",
+        "статус бар",
+        "строка статуса",
+        "нижняя строка"
+      ],
+      "paths": [
+        "src/screens/StatusLine.tsx",
+        "src/screens/StatusMetrics.ts",
+        "src/dsh-adapter/status.ts",
+        "src/statuslineCost.ts",
+        "src/tuiDisplayPrefs.ts"
+      ],
+      "doc": "docs/interaction.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:status-fields"
+        },
+        {
+          "cmd": "pnpm verify:plugin-field-order"
+        },
+        {
+          "cmd": "pnpm verify:plugin-field-picker"
+        },
+        {
+          "cmd": "node --import tsx/esm scripts/verify-narrow-footer-anchor.tsx"
+        },
+        {
+          "cmd": "node --import tsx/esm scripts/verify-status-footer-narrow.tsx"
+        }
+      ]
+    },
+    {
+      "id": "fork",
+      "keywords": [
+        "fork",
+        "forked",
+        "форк",
+        "форка",
+        "форке",
+        "копия сессии",
+        "resume",
+        "возобновление",
+        "продолжить сессию"
+      ],
+      "paths": [
+        "src/dsh-adapter/channel/session-fork.ts",
+        "src/dsh-adapter/channel/fork-source.ts",
+        "src/dsh-adapter/resume-hint.ts"
+      ],
+      "doc": "docs/user-guide.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:fork-source"
+        },
+        {
+          "cmd": "pnpm verify:fork-named"
+        }
+      ]
+    },
+    {
+      "id": "themes",
+      "keywords": [
+        "theme",
+        "themes",
+        "тем",
+        "тему",
+        "тема",
+        "палитра",
+        "palette",
+        "color",
+        "colour",
+        "цвет",
+        "hotswap"
+      ],
+      "paths": [
+        "src/theme.ts",
+        "src/themeCatalog.ts",
+        "src/customTheme.ts",
+        "src/themePrefs.ts",
+        "src/dsh-adapter/themes.ts"
+      ],
+      "doc": "docs/themes.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:runtime-themes"
+        },
+        {
+          "cmd": "pnpm verify:theme-hotswap"
+        },
+        {
+          "cmd": "pnpm verify:theme-preview"
+        }
+      ]
+    },
+    {
+      "id": "settings",
+      "keywords": [
+        "settings",
+        "настройки",
+        "настройка",
+        "settings.json",
+        "preference",
+        "предпочтения",
+        "prefs"
+      ],
+      "paths": [
+        "src/settings",
+        "src/tuiSettingsFile.ts"
+      ],
+      "doc": "docs/configuration.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:settings"
+        },
+        {
+          "cmd": "pnpm verify:plugin-field-order"
+        }
+      ]
+    },
+    {
+      "id": "i18n",
+      "keywords": [
+        "i18n",
+        "locale",
+        "локаль",
+        "язык",
+        "language",
+        "перевод",
+        "translation",
+        "lang"
+      ],
+      "paths": [
+        "src/i18n.ts"
+      ],
+      "doc": "docs/configuration.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:i18n"
+        },
+        {
+          "cmd": "pnpm verify:semantic-copy"
+        }
+      ]
+    },
+    {
+      "id": "projection",
+      "keywords": [
+        "projection",
+        "проекция",
+        "transcript",
+        "транскрипт",
+        "row",
+        "строк",
+        "notice",
+        "нотис",
+        "уведомление"
+      ],
+      "paths": [
+        "src/channel"
+      ],
+      "doc": "docs/architecture.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:projection-golden"
+        },
+        {
+          "cmd": "pnpm verify:dsh-notices"
+        },
+        {
+          "cmd": "pnpm verify:notice-row-render"
+        }
+      ]
+    },
+    {
+      "id": "agent-domain",
+      "keywords": [
+        "agent event",
+        "agent session",
+        "домен агента",
+        "capability",
+        "событие агента",
+        "agent-domain"
+      ],
+      "paths": [
+        "src/agent"
+      ],
+      "doc": "docs/architecture.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:agent-domain"
+        }
+      ]
+    },
+    {
+      "id": "channel-core",
+      "keywords": [
+        "channel",
+        "канал",
+        "submit",
+        "отправка",
+        "steer",
+        "inject",
+        "инжект"
+      ],
+      "paths": [
+        "src/dsh-adapter/channel",
+        "src/dsh-adapter/channel.ts",
+        "src/dsh-adapter/channel-ui.ts",
+        "src/dsh-adapter/inject-channel.ts",
+        "src/adapter/channel"
+      ],
+      "doc": "docs/architecture.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:adapter-channel"
+        },
+        {
+          "cmd": "pnpm verify:adapter-channel-conformance"
+        },
+        {
+          "cmd": "pnpm verify:channel-composition",
+          "closure": "text"
+        },
+        {
+          "cmd": "pnpm verify:inject-channel"
+        },
+        {
+          "cmd": "pnpm verify:channel-trace-read"
+        },
+        {
+          "cmd": "pnpm verify:reports-metadata"
+        }
+      ]
+    },
+    {
+      "id": "adapter-kernel",
+      "keywords": [
+        "adapter slice",
+        "slice",
+        "слайс",
+        "kernel",
+        "ядро адаптера",
+        "ports",
+        "порты",
+        "driver",
+        "detection"
+      ],
+      "paths": [
+        "src/adapter"
+      ],
+      "doc": "ADAPTER.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:adapter-slices"
+        },
+        {
+          "cmd": "pnpm verify:adapter-ports",
+          "closure": "text"
+        },
+        {
+          "cmd": "pnpm verify:adapter-descriptor"
+        },
+        {
+          "cmd": "pnpm verify:adapter-shadow"
+        },
+        {
+          "cmd": "pnpm verify:adapter-kernel-runtime"
+        },
+        {
+          "cmd": "pnpm verify:adapter-detection"
+        },
+        {
+          "cmd": "pnpm verify:adapter-replay-harness"
+        },
+        {
+          "cmd": "pnpm verify:adapter-upstream-driver"
+        },
+        {
+          "cmd": "pnpm verify:adapter-effect-class"
+        },
+        {
+          "cmd": "pnpm verify:adapter-skeleton",
+          "closure": "text"
+        }
+      ]
+    },
+    {
+      "id": "adapter-host",
+      "keywords": [
+        "adapter",
+        "адаптер",
+        "boundary",
+        "границ",
+        "contract",
+        "контракт",
+        "host",
+        "хост",
+        "cordis"
+      ],
+      "paths": [
+        "src/dsh-adapter",
+        "src/index.ts",
+        "src/hostEntryRoute.ts"
+      ],
+      "doc": "ADAPTER.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:contract"
+        },
+        {
+          "cmd": "pnpm verify:boundary"
+        },
+        {
+          "cmd": "pnpm verify:patch-surface"
+        },
+        {
+          "cmd": "pnpm verify:manifest-deps"
+        }
+      ]
+    },
+    {
+      "id": "plugins",
+      "keywords": [
+        "plugin",
+        "плагин",
+        "плагины",
+        "grant",
+        "slot",
+        "слот",
+        "panel",
+        "панель",
+        "admission"
+      ],
+      "paths": [
+        "src/plugin-host.ts",
+        "src/dsh-adapter/plugin.ts",
+        "src/dsh-adapter/admission-loader.ts",
+        "src/dsh-adapter/grant-file.ts",
+        "src/dsh-adapter/host-grants.ts",
+        "src/api.ts",
+        "src/extensions.ts"
+      ],
+      "doc": "docs/plugins.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:plugin-spec"
+        },
+        {
+          "cmd": "pnpm verify:plugin-grants"
+        },
+        {
+          "cmd": "pnpm verify:plugin-lifecycle"
+        },
+        {
+          "cmd": "pnpm verify:plugin-panels"
+        },
+        {
+          "cmd": "pnpm verify:plugin-commands"
+        }
+      ]
+    },
+    {
+      "id": "claude-backend",
+      "keywords": [
+        "claude",
+        "claude code",
+        "claude sdk",
+        "бэкенд claude",
+        "claude backend"
+      ],
+      "paths": [
+        "src/backends/claude"
+      ],
+      "doc": "docs/claude-backend.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:claude-contract"
+        }
+      ]
+    },
+    {
+      "id": "codex-backend",
+      "keywords": [
+        "codex",
+        "app-server",
+        "appserver",
+        "бэкенд codex",
+        "codex backend"
+      ],
+      "paths": [
+        "src/backends/codex"
+      ],
+      "doc": "docs/codex-backend.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:codex-contract"
+        }
+      ]
+    },
+    {
+      "id": "sessions",
+      "keywords": [
+        "session",
+        "сессия",
+        "сессии",
+        "сессию",
+        "mount",
+        "монтирование",
+        "history",
+        "история",
+        "pin",
+        "закреп",
+        "rewind"
+      ],
+      "paths": [
+        "src/sessions",
+        "src/sessionMounts.ts",
+        "src/sessionHistory.ts",
+        "src/sessionPins.ts",
+        "src/sessionGoal.ts",
+        "src/sessionModes.ts",
+        "src/screens/SessionTree.tsx",
+        "src/screens/SessionSupervisor.tsx",
+        "src/screens/sessionSupervisor"
+      ],
+      "doc": "docs/session-mount-runtime.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:session-mounts"
+        },
+        {
+          "cmd": "pnpm verify:session-extraction",
+          "closure": "text"
+        },
+        {
+          "cmd": "pnpm verify:session-title-optional"
+        },
+        {
+          "cmd": "pnpm verify:migrate-sessions",
+          "closure": "text"
+        }
+      ]
+    },
+    {
+      "id": "launcher-update",
+      "keywords": [
+        "launcher",
+        "лаунчер",
+        "update",
+        "обновление",
+        "обновить",
+        "restart",
+        "рестарт",
+        "handoff",
+        "хендофф",
+        "safe mode",
+        "bin/dsh-tui"
+      ],
+      "paths": [
+        "src/update.ts",
+        "src/updateHost.ts",
+        "src/updateProcess.ts",
+        "src/windowsInstaller.ts",
+        "bin",
+        "src/bootstrap",
+        "src/handoff-control.ts",
+        "src/handoffAck.ts",
+        "src/handoffEvents.ts",
+        "src/handoffSkip.ts",
+        "src/reload.ts"
+      ],
+      "doc": "docs/user-guide.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "node scripts/verify-launcher.mjs",
+          "closure": "subprocess"
+        },
+        {
+          "cmd": "node scripts/verify-safe-mode.mjs",
+          "closure": "subprocess"
+        },
+        {
+          "cmd": "node scripts/verify-update.mjs",
+          "closure": "subprocess"
+        },
+        {
+          "cmd": "node scripts/verify-update-recovery.mjs",
+          "closure": "subprocess"
+        }
+      ]
+    },
+    {
+      "id": "cli",
+      "keywords": [
+        "cli",
+        "dst",
+        "dst-mcp",
+        "subcommand",
+        "сабкоманда",
+        "automation cli"
+      ],
+      "paths": [
+        "cli"
+      ],
+      "doc": "docs/cli.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:cli"
+        },
+        {
+          "cmd": "pnpm verify:cli-subcommands",
+          "closure": "subprocess"
+        }
+      ]
+    },
+    {
+      "id": "oauth",
+      "keywords": [
+        "oauth",
+        "auth",
+        "авторизация",
+        "token",
+        "токен",
+        "credential",
+        "подписка",
+        "login",
+        "логин"
+      ],
+      "paths": [
+        "src/oauth.ts",
+        "src/dsh-adapter/oauth"
+      ],
+      "doc": "docs/getting-started.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:oauth"
+        }
+      ]
+    },
+    {
+      "id": "permissions",
+      "keywords": [
+        "permission",
+        "разрешени",
+        "approval",
+        "апрув",
+        "подтверждени",
+        "guard",
+        "режим доступа",
+        "доступ"
+      ],
+      "paths": [
+        "src/permissionPrefs.ts",
+        "src/permissionPresetLabels.ts",
+        "src/components/approvals",
+        "src/dsh-adapter/approvals.ts",
+        "src/dsh-adapter/decision-guard.ts"
+      ],
+      "doc": "docs/interaction.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:permission-modes"
+        },
+        {
+          "cmd": "pnpm verify:permission-prefs"
+        },
+        {
+          "cmd": "pnpm verify:permission-roster"
+        },
+        {
+          "cmd": "pnpm verify:approval-visibility"
+        }
+      ]
+    },
+    {
+      "id": "composer",
+      "keywords": [
+        "composer",
+        "композер",
+        "input",
+        "ввод",
+        "prompt",
+        "промпт",
+        "mention",
+        "упоминание",
+        "draft",
+        "черновик",
+        "paste",
+        "вставка"
+      ],
+      "paths": [
+        "src/components/AgentMessageComposer.tsx",
+        "src/components/PromptInput.tsx",
+        "src/components/Chat",
+        "src/heldInputs.ts",
+        "src/dsh-adapter/mention-providers.ts",
+        "src/utils/fileSuggestions.ts"
+      ],
+      "doc": "docs/interaction.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:composer-draft-handoff"
+        },
+        {
+          "cmd": "pnpm verify:composer-image-tokens"
+        },
+        {
+          "cmd": "pnpm verify:mention-providers"
+        },
+        {
+          "cmd": "pnpm verify:wheel-selection"
+        }
+      ]
+    },
+    {
+      "id": "markdown-math",
+      "keywords": [
+        "markdown",
+        "таблиц",
+        "table",
+        "mermaid",
+        "latex",
+        "math",
+        "формул",
+        "spacing",
+        "code block"
+      ],
+      "paths": [
+        "src/math",
+        "src/components/InlineMathParagraph.tsx",
+        "src/components/Markdown.tsx",
+        "src/components/MarkdownTable.tsx",
+        "src/components/StreamingMarkdown.tsx"
+      ],
+      "doc": "docs/interaction.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:table-layout"
+        },
+        {
+          "cmd": "pnpm verify:mermaid-diagram"
+        },
+        {
+          "cmd": "pnpm verify:latex-math"
+        },
+        {
+          "cmd": "pnpm verify:streaming-markdown-spacing"
+        }
+      ]
+    },
+    {
+      "id": "images",
+      "keywords": [
+        "image",
+        "картинк",
+        "изображени",
+        "sixel",
+        "preview",
+        "превью",
+        "screenshot",
+        "скриншот"
+      ],
+      "paths": [
+        "src/terminal-utils",
+        "src/components/ImagePreviewOverlay.tsx"
+      ],
+      "doc": "docs/interaction.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:terminal-images"
+        },
+        {
+          "cmd": "pnpm verify:sixel-transcript"
+        },
+        {
+          "cmd": "pnpm verify:image-preview"
+        }
+      ]
+    },
+    {
+      "id": "compaction",
+      "keywords": [
+        "compact",
+        "компакц",
+        "сжатие контекста",
+        "folded row",
+        "свёрнут"
+      ],
+      "paths": [
+        "src/components/CompactionStatusRow.tsx",
+        "src/dsh-adapter/channel/compact-hold.ts"
+      ],
+      "doc": "docs/user-guide.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:compact-queue"
+        },
+        {
+          "cmd": "pnpm verify:compact-hold",
+          "closure": "text"
+        }
+      ]
+    },
+    {
+      "id": "renderer",
+      "keywords": [
+        "renderer",
+        "рендер",
+        "отрисовк",
+        "layout",
+        "верстк",
+        "вёрстк",
+        "yoga",
+        "frame",
+        "кадр",
+        "width",
+        "ширин"
+      ],
+      "paths": [
+        "src/ink",
+        "src/native-ts",
+        "src/ui.ts",
+        "src/jsx-runtime.ts"
+      ],
+      "doc": "docs/architecture.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:renderer-primitives"
+        },
+        {
+          "cmd": "pnpm verify:terminal-size-source",
+          "closure": "text"
+        },
+        {
+          "cmd": "pnpm smoke"
+        }
+      ]
+    },
+    {
+      "id": "ui-components",
+      "keywords": [
+        "component",
+        "компонент",
+        "primitive",
+        "примитив",
+        "spinner",
+        "спиннер",
+        "overlay",
+        "оверлей",
+        "design system"
+      ],
+      "paths": [
+        "src/components/design-system",
+        "src/terminal-utils"
+      ],
+      "doc": "docs/architecture.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:semantic-copy"
+        },
+        {
+          "cmd": "pnpm verify:overlay-occlusion"
+        },
+        {
+          "cmd": "pnpm verify:spinner-identity"
+        }
+      ]
+    },
+    {
+      "id": "chat-screen",
+      "keywords": [
+        "chat",
+        "чат",
+        "screen",
+        "экран",
+        "esc",
+        "stop",
+        "стоп",
+        "ctrl+enter",
+        "keybind"
+      ],
+      "paths": [
+        "src/screens/Chat.tsx",
+        "src/screens/chat",
+        "src/components/Chat"
+      ],
+      "doc": "docs/interaction.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm smoke"
+        },
+        {
+          "cmd": "pnpm verify:chat-overlay"
+        },
+        {
+          "cmd": "pnpm verify:ctrl-enter-steer"
+        },
+        {
+          "cmd": "pnpm verify:esc-stop"
+        }
+      ]
+    },
+    {
+      "id": "scripts-harness",
+      "keywords": [
+        "script",
+        "скрипт",
+        "harness",
+        "проба",
+        "fixed window",
+        "ожидание",
+        "wait"
+      ],
+      "paths": [
+        "scripts"
+      ],
+      "doc": "docs/contributing.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:script-home-isolation",
+          "closure": "text"
+        },
+        {
+          "cmd": "pnpm verify:fixed-window",
+          "closure": "text"
+        },
+        {
+          "cmd": "pnpm verify:false-waits",
+          "closure": "text"
+        }
+      ]
+    },
+    {
+      "id": "release-meta",
+      "keywords": [
+        "release",
+        "релиз",
+        "package",
+        "пакет",
+        "preset",
+        "пресет",
+        "profile",
+        "профиль",
+        "cordis",
+        "npm pack",
+        "version",
+        "версия"
+      ],
+      "paths": [
+        "package.json",
+        "cordis.yml",
+        "cordis.patch.yml",
+        "presets",
+        "tui-profile",
+        ".github"
+      ],
+      "doc": "docs/contributing.en.md",
+      "coverage": "partial",
+      "gates": [
+        {
+          "cmd": "pnpm verify:patch-surface",
+          "closure": "text"
+        },
+        {
+          "cmd": "pnpm verify:packaged-presets"
+        },
+        {
+          "cmd": "pnpm verify:package-parse",
+          "closure": "text"
+        }
+      ]
+    },
+    {
+      "id": "repo-meta",
+      "keywords": [
+        "docs",
+        "документац",
+        "gate",
+        "гейт",
+        "проверк",
+        "agent map",
+        "карта агента",
+        "readme",
+        "agents.md",
+        "workflow",
+        "package.json"
+      ],
+      "paths": [
+        "docs",
+        "AGENTS.md",
+        "ADAPTER.md",
+        "README.md",
+        ".agents"
+      ],
+      "doc": "docs/contributing.en.md",
+      "gates": [
+        {
+          "cmd": "pnpm verify:source-hygiene",
+          "closure": "text"
+        },
+        {
+          "cmd": "pnpm verify:agent-map",
+          "closure": "text"
+        }
+      ]
+    }
+  ]
+}

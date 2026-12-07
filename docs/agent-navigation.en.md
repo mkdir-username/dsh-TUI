@@ -75,6 +75,25 @@ compare them with this working tree.
 The upstream pin is dsh-TUI code. Routing a Claude-behaviour question there returns
 dsh-TUI behaviour, not Claude's.
 
+## Finding the code behind a symptom
+
+The asks above name a reference. The asks below name behaviour — "the status line
+overflows", "the fork prints the wrong command" — and need an area, not a document.
+
+| Step | Command | Answer |
+| --- | --- | --- |
+| Which area, which canonical files, which gates? | `pnpm agent:map --where "статуслайн не обновляется"` | `statusline` plus its paths and commands |
+| Which gates prove my change? | `pnpm agent:check` (working tree) or `pnpm agent:check src/x.ts` | one deduplicated chain, plus `unmapped` and `partial` warnings |
+| Why a gate sits under an area | `pnpm agent:map --md` | one table: area, paths, gates |
+| Is my edit to the map still valid? | `pnpm verify:agent-map` | the gate list, closure declarations and paths still resolve |
+
+[docs/agent/map.json](agent/map.json) is curated data, not a second repository
+layout: path prefixes, English and Russian keywords, and gate commands. It does
+not index symbols — use codegraph or serena for callers and impact, and `rg` for
+text. A file outside every area is reported as `unmapped` with `pnpm verify:build`
+as the fallback; that is the honest answer, not a failure of the tool, and
+`coverage: "partial"` marks an area whose listed gates are not the whole story.
+
 <examples>
 
 <example>

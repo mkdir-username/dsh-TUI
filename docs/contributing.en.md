@@ -463,6 +463,10 @@ Run all three CI regressions for changes to shared rendering, `Chat`, prompt or
 question layout, tool cards, theme primitives, or the Ink core. For a narrow
 change, also run the closest focused script:
 
+The machine-readable form of this mapping is `docs/agent/map.json`
+(`pnpm agent:map --md`, `pnpm agent:check`); this table stays the human source and
+keeps the notes the map drops.
+
 | Change area | Focused verification |
 | --- | --- |
 | General headless screen composition | `pnpm smoke` |
