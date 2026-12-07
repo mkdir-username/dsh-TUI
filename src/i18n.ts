@@ -2440,7 +2440,6 @@ const dict = {
   'cmd-desc-q': { zh: '退出 dsh-tui' },
   'cmd-desc-rewind': { zh: '回退会话到历史消息' },
   'cmd-desc-tree': { zh: '浏览会话分叉树（回退/分叉/切分支）' },
-  'cmd-desc-fork': { zh: '把当前会话分叉为可恢复副本' },
   'cmd-desc-export': { zh: '导出会话为 Markdown 文件' },
   // Session / environment
   'cmd-desc-context': { zh: '查看已加载的上下文明细' },

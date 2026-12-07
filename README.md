@@ -584,9 +584,11 @@ window, max output tokens, reasoning efforts and image-input capability.
 
 On DSH, `/fork` keeps the current session open and creates a resumable copy; a
 copy with history records its parent and appears in the same session family.
-`/fork <name|id>` copies a NAMED session instead, switches to the copy, and
-titles it `<name>_2` (the next free `_N` after that). The name is resolved in
-the current workspace; a session from another workspace is addressed by id.
+`/fork <name|id>` copies a NAMED stored session instead, matched by title, id or
+id prefix (quotes around a title are optional). It stays detached exactly like
+the plain fork: the original is only read, nothing is switched or renamed here,
+and the copy is titled `Fork: <name>`. A session from another workspace is
+addressed by id.
 
 The session manager focuses the most recent session of the current workspace, or
 the new-session card when there is no history. Moving between the rail and the

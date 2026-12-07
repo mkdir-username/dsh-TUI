@@ -71,7 +71,7 @@ export const LOCAL_COMMANDS: LocalCommand[] = [
   { name: 'recap', description: 'Generate a recap of recent session activity' },
   { name: 'rewind', description: 'Return the session to an earlier message' },
   { name: 'tree', description: 'Browse the session family tree (rewind / fork / adopt)' },
-  { name: 'fork', description: 'Fork the current session into a resumable copy' },
+  { name: 'fork', description: 'Fork the current session, or a named stored session, into a copy' },
   { name: 'export', description: 'Save the session as a Markdown file' },
   { name: 'btw', description: 'Ask a quick side question without interrupting the conversation' },
   { name: 'hs', description: 'Skip the end-of-turn controller check for this step (--on/--off: all stop pings in this chat)' },

@@ -479,8 +479,7 @@ export const TIPS: readonly Tip[] = [
   {
     id: 'flow-fork-copy',
     group: 'workflow',
-    zh: '/fork 把当前会话复制成可恢复副本，原会话不受影响',
-    en: '/fork copies the session into a resumable twin; the original is untouched',
+    en: '/fork copies this session into a resumable twin; a name after it copies that stored session instead',
   },
   {
     id: 'flow-session-park',
