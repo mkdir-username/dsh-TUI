@@ -23,7 +23,6 @@
         "src/tuiDisplayPrefs.ts"
       ],
       "doc": "docs/interaction.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:status-fields"
@@ -102,6 +101,9 @@
         },
         {
           "cmd": "pnpm verify:theme-preview"
+        },
+        {
+          "cmd": "node --import tsx/esm scripts/verify-themes.mjs"
         }
       ]
     },
@@ -127,6 +129,9 @@
         },
         {
           "cmd": "pnpm verify:plugin-field-order"
+        },
+        {
+          "cmd": "node --import tsx/esm scripts/verify-tui-settings.ts"
         }
       ]
     },
@@ -223,7 +228,6 @@
         "src/adapter/channel"
       ],
       "doc": "docs/architecture.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:adapter-channel"
@@ -233,7 +237,8 @@
         },
         {
           "cmd": "pnpm verify:channel-composition",
-          "closure": "text"
+          "closure": "text",
+          "reason": "structural proof over source text"
         },
         {
           "cmd": "pnpm verify:inject-channel"
@@ -263,14 +268,14 @@
         "src/adapter"
       ],
       "doc": "ADAPTER.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:adapter-slices"
         },
         {
           "cmd": "pnpm verify:adapter-ports",
-          "closure": "text"
+          "closure": "text",
+          "reason": "TypeScript AST scan of the ports boundary"
         },
         {
           "cmd": "pnpm verify:adapter-descriptor"
@@ -295,7 +300,8 @@
         },
         {
           "cmd": "pnpm verify:adapter-skeleton",
-          "closure": "text"
+          "closure": "text",
+          "reason": "TypeScript AST scan of the adapter skeleton"
         }
       ]
     },
@@ -318,7 +324,6 @@
         "src/hostEntryRoute.ts"
       ],
       "doc": "ADAPTER.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:contract"
@@ -357,7 +362,6 @@
         "src/extensions.ts"
       ],
       "doc": "docs/plugins.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:plugin-spec"
@@ -373,6 +377,9 @@
         },
         {
           "cmd": "pnpm verify:plugin-commands"
+        },
+        {
+          "cmd": "pnpm verify:plugin-ledger"
         }
       ]
     },
@@ -441,21 +448,22 @@
         "src/screens/sessionSupervisor"
       ],
       "doc": "docs/session-mount-runtime.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:session-mounts"
         },
         {
           "cmd": "pnpm verify:session-extraction",
-          "closure": "text"
+          "closure": "text",
+          "reason": "structural proof over source text"
         },
         {
           "cmd": "pnpm verify:session-title-optional"
         },
         {
           "cmd": "pnpm verify:migrate-sessions",
-          "closure": "text"
+          "closure": "text",
+          "reason": "drives the sqlite vendor island, no src import"
         }
       ]
     },
@@ -488,23 +496,26 @@
         "src/reload.ts"
       ],
       "doc": "docs/user-guide.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "node scripts/verify-launcher.mjs",
-          "closure": "subprocess"
+          "closure": "subprocess",
+          "reason": "spawns bin/dsh-tui.js"
         },
         {
           "cmd": "node scripts/verify-safe-mode.mjs",
-          "closure": "subprocess"
+          "closure": "subprocess",
+          "reason": "spawns the launcher"
         },
         {
           "cmd": "node scripts/verify-update.mjs",
-          "closure": "subprocess"
+          "closure": "subprocess",
+          "reason": "spawns the launcher and the update path"
         },
         {
           "cmd": "node scripts/verify-update-recovery.mjs",
-          "closure": "subprocess"
+          "closure": "subprocess",
+          "reason": "spawns the launcher and the update path"
         }
       ]
     },
@@ -528,7 +539,8 @@
         },
         {
           "cmd": "pnpm verify:cli-subcommands",
-          "closure": "subprocess"
+          "closure": "subprocess",
+          "reason": "spawns bin/dsh-tui.js with a fake PATH"
         }
       ]
     },
@@ -616,7 +628,6 @@
         "src/utils/fileSuggestions.ts"
       ],
       "doc": "docs/interaction.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:composer-draft-handoff"
@@ -629,6 +640,9 @@
         },
         {
           "cmd": "pnpm verify:wheel-selection"
+        },
+        {
+          "cmd": "node --import tsx/esm scripts/verify-agent-message-editing.tsx"
         }
       ]
     },
@@ -653,7 +667,6 @@
         "src/components/StreamingMarkdown.tsx"
       ],
       "doc": "docs/interaction.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:table-layout"
@@ -686,7 +699,6 @@
         "src/components/ImagePreviewOverlay.tsx"
       ],
       "doc": "docs/interaction.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:terminal-images"
@@ -713,14 +725,14 @@
         "src/dsh-adapter/channel/compact-hold.ts"
       ],
       "doc": "docs/user-guide.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:compact-queue"
         },
         {
           "cmd": "pnpm verify:compact-hold",
-          "closure": "text"
+          "closure": "text",
+          "reason": "drives a real agent session, no direct source import"
         }
       ]
     },
@@ -746,14 +758,14 @@
         "src/jsx-runtime.ts"
       ],
       "doc": "docs/architecture.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:renderer-primitives"
         },
         {
           "cmd": "pnpm verify:terminal-size-source",
-          "closure": "text"
+          "closure": "text",
+          "reason": "greps source for direct dimensions access"
         },
         {
           "cmd": "pnpm smoke"
@@ -778,7 +790,6 @@
         "src/terminal-utils"
       ],
       "doc": "docs/architecture.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:semantic-copy"
@@ -810,7 +821,6 @@
         "src/components/Chat"
       ],
       "doc": "docs/interaction.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm smoke"
@@ -844,15 +854,18 @@
       "gates": [
         {
           "cmd": "pnpm verify:script-home-isolation",
-          "closure": "text"
+          "closure": "text",
+          "reason": "scans scripts/ as text"
         },
         {
           "cmd": "pnpm verify:fixed-window",
-          "closure": "text"
+          "closure": "text",
+          "reason": "scans registered scripts for sleep tags"
         },
         {
           "cmd": "pnpm verify:false-waits",
-          "closure": "text"
+          "closure": "text",
+          "reason": "inspects tool catalog anchors, no product import"
         }
       ]
     },
@@ -881,18 +894,19 @@
         ".github"
       ],
       "doc": "docs/contributing.en.md",
-      "coverage": "partial",
       "gates": [
         {
           "cmd": "pnpm verify:patch-surface",
-          "closure": "text"
+          "closure": "text",
+          "reason": "compares cordis.patch.yml with the installed profile"
         },
         {
           "cmd": "pnpm verify:packaged-presets"
         },
         {
           "cmd": "pnpm verify:package-parse",
-          "closure": "text"
+          "closure": "text",
+          "reason": "parses the npm pack report, no source import"
         }
       ]
     },
@@ -922,11 +936,13 @@
       "gates": [
         {
           "cmd": "pnpm verify:source-hygiene",
-          "closure": "text"
+          "closure": "text",
+          "reason": "scans docs/, scripts/ and src/ as text"
         },
         {
           "cmd": "pnpm verify:agent-map",
-          "closure": "text"
+          "closure": "text",
+          "reason": "validates docs/agent/map.json and the tree it names"
         }
       ]
     }

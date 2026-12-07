@@ -6,13 +6,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { gatesFor, loadMap, MAP_PATH, matchAreas, readPackageScripts, reachSources, resolvePaths, validateMap } from './lib/agent-map.mjs'
+import { areaCoverage, gatesFor, loadMap, MAP_PATH, matchAreas, readPackageScripts, reachSources, resolvePaths, validateMap } from './lib/agent-map.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const loaded = loadMap(root)
 assert.ok(loaded.map, `${MAP_PATH} must parse: ${JSON.stringify(loaded.issues)}`)
 
-const issues = validateMap({ root, map: loaded.map, scripts: readPackageScripts(root) })
+const scripts = readPackageScripts(root)
+const issues = validateMap({ root, map: loaded.map, scripts })
 assert.deepEqual(issues, [], `map issues:\n${issues.map(issue => `${issue.code}: ${issue.message}`).join('\n')}`)
 
 const map = loaded.map
@@ -48,6 +49,31 @@ assert.ok(gated.every(gate => gate.areas.includes('statusline')), 'every gate ca
 // does not have.
 assert.ok(reachSources(root, 'scripts/verify-fork-named.ts').includes('src/dsh-adapter/channel/session-fork.ts'), 'a gate reaches the source it exercises')
 
+// Coverage is derived from the gates and never stored: the map cannot claim an
+// area is proven when a path in it is reached by nothing.
+const i18nArea = map.areas.find(area => area.id === 'i18n')
+assert.equal(areaCoverage(root, i18nArea, scripts).coverage, 'focused', 'a single-file area whose gate imports it is focused')
+const syntheticArea = { id: 'synthetic', keywords: ['synthetic'], paths: ['src/math'], gates: [{ cmd: 'pnpm verify:i18n' }] }
+const syntheticCoverage = areaCoverage(root, syntheticArea, scripts)
+assert.equal(syntheticCoverage.coverage, 'partial', 'an area with a path no gate reaches is partial')
+assert.deepEqual(syntheticCoverage.unreached, ['src/math'], 'the partial verdict names the unproven path')
+const launcherArea = map.areas.find(area => area.id === 'launcher-update')
+const launcherCoverage = areaCoverage(root, launcherArea, scripts)
+assert.equal(launcherCoverage.coverage, 'focused', 'a declared gate covers the area it names')
+assert.ok(launcherCoverage.declared.every(entry => typeof entry.reason === 'string' && entry.reason.length > 0), 'every declared gate carries its reason')
+
+const storedCoverage = structuredClone(map)
+storedCoverage.areas[0].coverage = 'focused'
+assert.ok(validateMap({ root, map: storedCoverage, scripts }).some(issue => issue.code === 'area-coverage'), 'a stored coverage field is rejected')
+
+const silentDeclared = structuredClone(map)
+delete silentDeclared.areas.find(area => area.id === 'launcher-update').gates[0].reason
+assert.ok(validateMap({ root, map: silentDeclared, scripts }).some(issue => issue.code === 'gate-closure-reason'), 'a declared gate without a reason is rejected')
+
+const storedGap = structuredClone(map)
+storedGap.areas.find(area => area.id === 'statusline').paths = ['src/math']
+assert.ok(validateMap({ root, map: storedGap, scripts }).some(issue => issue.code === 'area-unproven'), 'an area whose gates reach none of its paths is rejected')
+
 // The entry an agent actually types: paths in, gates out.
 const run = args => spawnSync(process.execPath, ['scripts/agent-map.mjs', ...args], { cwd: root, encoding: 'utf8' })
 const check = run(['--check', 'src/screens/StatusLine.tsx'])
@@ -55,6 +81,7 @@ assert.equal(check.status, 0, `agent:map --check must exit 0: ${check.stderr}`)
 assert.match(check.stdout, /statusline/, 'the check output names the area')
 assert.match(check.stdout, /pnpm verify:status-fields/, 'the check output names the proving gate')
 assert.match(check.stdout, /run:/, 'the check output ends with one copyable chain')
+assert.doesNotMatch(check.stdout, /partial: statusline/, 'a covered area is not reported as partial')
 
 const where = run(['--where', 'статуслайн не обновляется'])
 assert.equal(where.status, 0, `agent:map --where must exit 0: ${where.stderr}`)
@@ -72,7 +99,15 @@ assert.match(unmapped.stdout, /pnpm verify:build/, 'an unmapped path falls back 
 
 const rendered = run(['--md'])
 assert.equal(rendered.status, 0, `agent:map --md must exit 0: ${rendered.stderr}`)
-assert.match(rendered.stdout, /\| Area \| Paths \| Gates \|/, 'the rendered map carries a table')
+assert.match(rendered.stdout, /\| Area \| Coverage \| Paths \| Gates \|/, 'the rendered map carries a coverage column')
+assert.match(rendered.stdout, /\| `i18n` \| focused \|/, 'a proven area renders as focused')
+const census = Object.fromEntries(map.areas.map(area => [area.id, areaCoverage(root, area, scripts).coverage]))
+const partialIds = Object.keys(census).filter(id => census[id] === 'partial')
+if (partialIds.length > 0) {
+  assert.ok(rendered.stdout.includes(`| \`${partialIds[0]}\` | partial |`), 'an area the coverage calls partial renders as partial')
+} else {
+  assert.doesNotMatch(rendered.stdout, /\| partial \|/, 'every area renders as focused when the coverage says so')
+}
 
 const validated = run(['--validate'])
 assert.equal(validated.status, 0, `agent:map --validate must exit 0: ${validated.stderr}`)

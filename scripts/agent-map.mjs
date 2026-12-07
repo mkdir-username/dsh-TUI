@@ -12,7 +12,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { gatesFor, loadMap, MAP_PATH, matchAreas, readPackageScripts, renderMarkdown, resolvePaths, validateMap } from './lib/agent-map.mjs'
+import { areaCoverage, gatesFor, loadMap, MAP_PATH, matchAreas, readPackageScripts, renderMarkdown, resolvePaths, validateMap } from './lib/agent-map.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const args = process.argv.slice(2)
@@ -33,11 +33,23 @@ const changedFiles = () => {
   return [...new Set(`${tracked.stdout ?? ''}\n${untracked.stdout ?? ''}`.split('\n').filter(Boolean))].sort()
 }
 
+const scripts = readPackageScripts(root)
+
 const printChain = gates => {
   console.log('gates:')
   for (const gate of gates) console.log(`  - ${gate.cmd}  # ${gate.areas.join(', ')}`)
   console.log('run:')
   console.log(`  ${gates.map(gate => gate.cmd).join(' && ')}`)
+}
+
+const printCoverage = areaIds => {
+  for (const id of areaIds) {
+    const area = map.areas.find(candidate => candidate.id === id)
+    if (!area) continue
+    const { coverage, unreached } = areaCoverage(root, area, scripts)
+    if (coverage === 'focused') continue
+    console.log(`partial: ${id} — no import-verifiable gate reaches ${unreached.join(', ')}`)
+  }
 }
 
 if (args.includes('--validate')) {
@@ -49,7 +61,8 @@ if (args.includes('--validate')) {
 }
 
 if (args.includes('--md')) {
-  process.stdout.write(renderMarkdown(map))
+  const coverageById = Object.fromEntries(map.areas.map(area => [area.id, areaCoverage(root, area, scripts).coverage]))
+  process.stdout.write(renderMarkdown(map, coverageById))
   process.exit(0)
 }
 
@@ -62,15 +75,14 @@ if (args.includes('--check')) {
   const resolved = resolvePaths({ map, files })
   const gates = gatesFor(map, resolved.flatMap(entry => entry.areas))
   if (json) {
-    console.log(JSON.stringify({ files: resolved, gates }, null, 2))
+    console.log(JSON.stringify({ files: resolved, gates, coverage: resolved.flatMap(entry => entry.areas).filter((id, index, all) => all.indexOf(id) === index).map(id => ({ id, ...areaCoverage(root, map.areas.find(area => area.id === id), scripts) })) }, null, 2))
     process.exit(0)
   }
   console.log(`changed: ${resolved.length}`)
   for (const entry of resolved) console.log(`  ${entry.file} -> ${entry.areas.length > 0 ? entry.areas.join(', ') : `unmapped (${entry.unmapped})`}`)
   if (gates.length > 0) printChain(gates)
   for (const entry of resolved.filter(item => item.unmapped)) console.log(`unmapped: ${entry.unmapped} has no area; fallback: pnpm verify:build`)
-  const partial = [...new Set(resolved.flatMap(entry => entry.areas))].filter(id => map.areas.find(area => area.id === id)?.coverage === 'partial')
-  for (const id of partial) console.log(`partial: ${id} is covered only in part; the gates above are not the whole story`)
+  printCoverage([...new Set(resolved.flatMap(entry => entry.areas))])
   process.exit(0)
 }
 
@@ -95,4 +107,5 @@ if (matched.length === 0) {
 console.log('areas:')
 for (const entry of matched) console.log(`  ${entry.id}  # keywords: ${entry.hits.join(', ')}`)
 printChain(gates)
+printCoverage(matched.map(entry => entry.id))
 for (const doc of [...new Set(matched.map(entry => map.areas.find(area => area.id === entry.id)?.doc).filter(Boolean))]) console.log(`doc: ${doc}`)

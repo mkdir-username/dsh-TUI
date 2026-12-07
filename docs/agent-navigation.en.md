@@ -91,8 +91,10 @@ overflows", "the fork prints the wrong command" — and need an area, not a docu
 layout: path prefixes, English and Russian keywords, and gate commands. It does
 not index symbols — use codegraph or serena for callers and impact, and `rg` for
 text. A file outside every area is reported as `unmapped` with `pnpm verify:build`
-as the fallback; that is the honest answer, not a failure of the tool, and
-`coverage: "partial"` marks an area whose listed gates are not the whole story.
+as the fallback; that is the honest answer, not a failure of the tool. Coverage is
+derived, never stored: an area is `partial` when a path it claims is reached by no
+gate, and the output names that path; a gate that cannot be import-verified is
+declared (`closure`) with the reason it proves the area anyway.
 
 <examples>
 
