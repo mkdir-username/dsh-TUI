@@ -6,7 +6,7 @@ runtime behaves. Both are open, they move daily, and they can be read end to end
 | Priority | Project | Pin | What it is good for |
 | --- | --- | --- | --- |
 | 1 | [openai/codex](https://github.com/openai/codex) | `62bd9916cb9a1a576ad7a69e3cd6047a4d6d92d1` | The architectural reference: small Rust surface, explicit state machines, one wake point, typed input/output separation |
-| 2 | [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode) | `26a3c1c15eb2f3d69690d1b2f157661e4799a13b` | The operational reference: TypeScript all the way down, with the messy production scenarios (background tasks, drain gates, VS Code terminals, subagent resume) already fought through |
+| 2 | [Kilo-Org/kilocode](https://github.com/Kilo-Org/kilocode) | `26a3c1c15eb2f3d69690d1b2f157661e4799a13b` | The operational reference: TypeScript all the way down, with the messy production scenarios already fought through (background tasks, drain gates, a persistent wakeup scheduler, a goal runner, resumable subagents) |
 | 3 | Claude Code sources | local snapshot, path in `LOCAL-FORK-NOTES.md` | Third. Assembled from a partial snapshot, dated, and no longer the fastest way to answer "how should this behave" |
 
 Read Codex first for a design question, Kilo second for a TypeScript answer to a
@@ -58,10 +58,24 @@ working as `main` moves.
 | Event definitions and registry | `packages/opencode/src/bus/bus-event.ts` | 1-30 | [link](https://github.com/Kilo-Org/kilocode/blob/26a3c1c15eb2f3d69690d1b2f157661e4799a13b/packages/opencode/src/bus/bus-event.ts#L1-L30) |
 | Compaction as its own session operation | `packages/opencode/src/session/compaction.ts` | file | [link](https://github.com/Kilo-Org/kilocode/blob/26a3c1c15eb2f3d69690d1b2f157661e4799a13b/packages/opencode/src/session/compaction.ts) |
 | Subagent resume hint | `packages/opencode/src/kilocode/task-resume.ts` | 1-6 | [link](https://github.com/Kilo-Org/kilocode/blob/26a3c1c15eb2f3d69690d1b2f157661e4799a13b/packages/opencode/src/kilocode/task-resume.ts#L1-L6) |
+| Drain is a counter, not a flag | `packages/opencode/src/kilocode/session/drain.ts` | 94-151 | [link](https://github.com/Kilo-Org/kilocode/blob/26a3c1c15eb2f3d69690d1b2f157661e4799a13b/packages/opencode/src/kilocode/session/drain.ts#L94-L151) |
+| Persistent wakeup scheduler: adopt, claim, fire | `packages/opencode/src/kilocode/wakeup/index.ts` | 164-200 | [link](https://github.com/Kilo-Org/kilocode/blob/26a3c1c15eb2f3d69690d1b2f157661e4799a13b/packages/opencode/src/kilocode/wakeup/index.ts#L164-L200) |
+| Scheduler limits live in the schema | `packages/opencode/src/kilocode/wakeup/schema.ts` | 12-18 | [link](https://github.com/Kilo-Org/kilocode/blob/26a3c1c15eb2f3d69690d1b2f157661e4799a13b/packages/opencode/src/kilocode/wakeup/schema.ts#L12-L18) |
+| A fired wakeup resumes as a turn, not a stranger prompt | `packages/opencode/src/kilocode/wakeup/resume.ts` | 20-48 | [link](https://github.com/Kilo-Org/kilocode/blob/26a3c1c15eb2f3d69690d1b2f157661e4799a13b/packages/opencode/src/kilocode/wakeup/resume.ts#L20-L48) |
+| Goal runner suspends on a process and is re-armed by its exit | `packages/opencode/src/kilocode/session/goal/runner.ts` | 405-414 | [link](https://github.com/Kilo-Org/kilocode/blob/26a3c1c15eb2f3d69690d1b2f157661e4799a13b/packages/opencode/src/kilocode/session/goal/runner.ts#L405-L414) |
+| Auto-compaction seeds its own continuation message | `packages/opencode/src/session/compaction.ts` | 682-690 | [link](https://github.com/Kilo-Org/kilocode/blob/26a3c1c15eb2f3d69690d1b2f157661e4799a13b/packages/opencode/src/session/compaction.ts#L682-L690) |
+| Abort has a scope: session or tree | `packages/opencode/src/server/routes/instance/httpapi/groups/session.ts` | 57-65 | [link](https://github.com/Kilo-Org/kilocode/blob/26a3c1c15eb2f3d69690d1b2f157661e4799a13b/packages/opencode/src/server/routes/instance/httpapi/groups/session.ts#L57-L65) |
 
 The `kilocode_change` comments mark where Kilo diverges from its `opencode`
 upstream — they are the fastest way to find the parts the upstream fork did not
 need: background tasks, drain gates, cost propagation, resumed subagents.
+
+Two shapes are deliberately *not* copied from the classic Cline lineage: the
+VS Code extension here is a thin client (VS Code API, webview, SSE to a local
+server, no agent loop), and there is no `Task` / `ask`-`say` / `TerminalRegistry`
+layer at all. An ask that assumes those names is asking about Roo/Cline, not
+about this pin — the agent loop, the terminals and the wakeups all live in
+`packages/opencode`.
 
 ## How the two are used together
 

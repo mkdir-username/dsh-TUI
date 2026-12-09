@@ -65,15 +65,41 @@ Four properties are worth copying:
 | A finished task is injected into the parent as a synthetic prompt | `packages/opencode/src/tool/task.ts:306` (`injectBackgroundResult`) |
 | The notify effect: wait for the job, then inject | `packages/opencode/src/tool/task.ts:340` (`notifyBackgroundResult`) |
 | Promotion of a foreground task into background keeps the notifier | `packages/opencode/src/tool/task.ts:417` (`KiloTask.start`) |
-| Drain gate: hold delivery while the session drains | `packages/opencode/src/kilocode/session/drain.ts:23` (`hold`) |
+| Drain gate: hold delivery while the session drains | `packages/opencode/src/kilocode/session/drain.ts:23` (`hold`), counter at `:94` |
 | Event definitions and the registry | `packages/opencode/src/bus/bus-event.ts:1` |
-| Compaction as its own session operation | `packages/opencode/src/session/compaction.ts` |
+| Compaction as its own session operation, seeding its own continuation | `packages/opencode/src/session/compaction.ts:682` |
+| Persistent wakeup scheduler: adopt on start, claim before firing | `packages/opencode/src/kilocode/wakeup/index.ts:164` |
+| A fired wakeup resumes as a turn (goal turns included) | `packages/opencode/src/kilocode/wakeup/resume.ts:20` |
+| Goal runner suspends on a *process* and is re-armed by its exit | `packages/opencode/src/kilocode/session/goal/runner.ts:405` |
+| Abort has a scope: `session` or `tree` | `packages/opencode/src/server/routes/instance/httpapi/groups/session.ts:57` |
 
 Kilo's `notify` is the closest analogue of our watchdog: it waits on a
 completion deferred, takes a drain hold on the parent session, and then
 `ops.prompt(...)` — which is exactly "splice a notice and open a turn if idle".
 The drain hold is the part that answers "what about `/compact`": the delivery is
 deferred while the session is compacting instead of racing the compaction cycle.
+
+Two more shapes are worth naming, because they are the ones our model lacks:
+
+- **Timers are persistent and are claimed before firing.** A wakeup record is
+  deleted from storage *before* the model turn starts, so a slow turn cannot fire
+  twice; limits (minimum delay, horizon, per-session count) live in a schema
+  rather than in the loop (`wakeup/schema.ts:12`). Our schedules are in-memory and
+  are silenced by the stop latch.
+- **A goal waits on a process object, not on a counter** (`goal/runner.ts:405`):
+  the wait is re-armed by the exit and cancelled when superseded, so "which
+  background work am I waiting for" is part of the session state.
+
+The VS Code extension contributes nothing to this: it is a thin SSE client, and
+the classic Cline `Task`/`TerminalRegistry` layer does not exist at this pin.
+
+**Both references choose silence after a user stop.** Kilo's `cancel` pauses the
+session, and a background result that arrives later returns from `prompt()`
+without opening a turn (`packages/opencode/src/session/prompt.ts:1552`); Codex
+keeps the sticky `Interrupted` status until a real `TurnStarted` and refuses
+automatic wakes meanwhile. In both, nothing is lost by that: Kilo's next human
+prompt drains the queue, and Codex's next request carries the world-state
+snapshot. That is the property our model does not have — see below.
 
 ## This repository: push with a latch
 
@@ -118,7 +144,18 @@ the evidence: 137 `skip user-stop` records against 2 wakes
 
 ### The rule now
 
-Release is decided by **provenance and teardown**, not by who is speaking:
+This is a deliberate divergence from both references, and it is worth stating
+why. Codex and Kilo can afford "no wake until the human speaks" because their
+next human turn carries the missed fact anyway (a world-state snapshot, a drained
+queue). Our completion channel is push-only: a notice delivered with `followup`
+lands in `nextTurn`, and if nothing wakes the agent the fact waits — competing
+with the human's own message for the single `nextTurn` slot that `claim` will
+take. Silence there is not "the fact is available later", it is "the fact is
+behind whatever the human types next".
+
+So the stop keeps the reference's intent — the cancelled turn and its teardown
+never open the next turn — and gives up only the unbounded part. Release is
+decided by **provenance and teardown**, not by who is speaking:
 
 | Arrival | Result |
 | --- | --- |
