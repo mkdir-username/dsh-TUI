@@ -166,13 +166,17 @@ armed; a completion may **borrow exactly one wake** from it:
 | the same completion racing the teardown | arms nothing, notice placed in `nextStep` so the next turn carries it instead of losing it |
 | goal rounds, schedules, hook steers | still refused while the latch is armed — the borrowed wake is provenance-scoped, not a general amnesty |
 
-Two details matter. The borrowed wake is consumed inside `wakeDriver`, so a
+Four details matter. The borrowed wake is consumed inside `wakeDriver`, so a
 second sender cannot inherit it, and a human message drops any unspent arming.
-The placement in `nextStep` is not cosmetic either: `claim` takes every
-`nextStep` entry but only one `nextTurn` entry, so a notice queued behind
-something in `nextTurn` would miss the turn that was opened for it — and that
-same rule is why machine input already queued in `nextStep` rides the borrowed
-turn, which is why the stop note is spliced in front of it.
+The completion is placed at the **head of `nextTurn`**, not in `nextStep`: the
+borrowed turn's first step claims one `nextTurn` entry anyway, so putting the
+completion there leaves a goal round or a schedule that was already queued
+strictly behind it instead of sweeping it into the borrowed turn. And `turn()`
+refuses to drain further queued turns while the latch is armed — otherwise the
+kick loop would open one turn per queued round, with nobody having spoken. A
+notice that raced the teardown is the exception: it goes to `nextStep` and rides
+the next turn, because a queue slot would leave it behind (`claim` takes every
+`nextStep` entry and only one `nextTurn` entry).
 
 This is codex's "interrupt is sticky state" narrowed to the window it was meant
 for — the cancelled turn and its teardown — plus the push compensation codex does
