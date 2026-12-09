@@ -72,6 +72,8 @@ Four properties are worth copying:
 | A fired wakeup resumes as a turn (goal turns included) | `packages/opencode/src/kilocode/wakeup/resume.ts:20` |
 | Goal runner suspends on a *process* and is re-armed by its exit | `packages/opencode/src/kilocode/session/goal/runner.ts:405` |
 | Abort has a scope: `session` or `tree` | `packages/opencode/src/server/routes/instance/httpapi/groups/session.ts:57` |
+| "Idle" is no turn **and** an empty drain counter | `packages/opencode/src/kilocode/session/drain.ts:121` |
+| A background prompt neither resumes a paused session nor preempts the human | `packages/opencode/src/kilocode/session/control.ts:16`, `packages/opencode/src/session/prompt.ts:1552` |
 
 Kilo's `notify` is the closest analogue of our watchdog: it waits on a
 completion deferred, takes a drain hold on the parent session, and then
@@ -197,6 +199,10 @@ guard away to show it is load-bearing.
   inbox), but the wake has to come from the human turn.
 - Kilo's drain hold covers compaction explicitly; our maintenance replay is a
   `wakeRequested` latch, which is coarser but has the same effect.
+- One corner is still silent by construction: a stop followed by a manual
+  `/compact` keeps the agent in `maintenance`, so a completion that arrives in
+  that window is neither released nor woken (the watchdog skips on the same
+  latch). It rides the next human turn, which is honest, but it is not a wake.
 
 [openai/codex]: https://github.com/openai/codex
 [Kilo-Org/kilocode]: https://github.com/Kilo-Org/kilocode
