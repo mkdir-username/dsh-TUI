@@ -47,7 +47,11 @@ Some asks name a reference, not a file in this tree. Route them first, then sear
 | --- | --- | --- |
 | "исходники claude cli", "исходники Claude Code", "claude cli source" | Claude Code sources. Not vendored here: a readable snapshot lives outside the repo, its path is in `LOCAL-FORK-NOTES.md` | that snapshot; this repo's adapter is `src/backends/claude/` |
 | "reference-map", "refference-map", "референс-мап", "рефференс-мап", "reference map" | The pinned upstream dsh-TUI reference map — not a symbol index, and not Claude | `docs/references.en.md` (`.upstream/README.md` is the local copy) |
+| "как в codex", "как в kilocode", "codex референс", "kilo референс" | Behaviour or structure of the two external flagships: Codex is the architectural reference, Kilo the operational TypeScript one | `docs/external-references.en.md` (pins and file maps), then `docs/events-and-wake.en.md` for the wake model |
 | "посмотри как устроено в claude", "как в claude code", "how does claude do X" | Behaviour of Claude Code, unless the ask names a layer | `docs/agent-navigation.en.md` splits sources / this backend / the upstream pin |
+
+Codex, then Kilo, then the Claude snapshot: an ask naming no source starts with
+the first, and any answer taken from the snapshot says so.
 
 `cli/` is this package's own automation CLI, unrelated to Claude. `.upstream/` is gitignored on purpose, so codegraph and serena never see it, and its line numbers belong to the pin, not the working tree. Details and worked examples: [docs/agent-navigation.en.md](docs/agent-navigation.en.md).
 

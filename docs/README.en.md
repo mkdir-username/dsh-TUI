@@ -33,6 +33,8 @@ These eleven pages ship inside the package.
 | [agent-session-api.en.md](agent-session-api.en.md) | The stdio MCP server behind `dst session` |
 | [onboarding-provider-setup.en.md](onboarding-provider-setup.en.md) | Accounts and models in first-run onboarding |
 | [agent-navigation.en.md](agent-navigation.en.md) | Routing user phrases to the right source |
+| [external-references.en.md](external-references.en.md) | Codex and Kilo as the primary external references, with pinned file maps |
+| [events-and-wake.en.md](events-and-wake.en.md) | How a finished job, subagent or notice reaches the model |
 | [references.en.md](references.en.md) | The pinned upstream reference map |
 | [roadmap.en.md](roadmap.en.md) | Direction and open work |
 | [false-waits.en.md](false-waits.en.md) | Catalog of blocking waits that must stay parkable |

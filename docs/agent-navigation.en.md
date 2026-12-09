@@ -13,6 +13,8 @@ pinned upstream table ([docs/references.en.md](references.en.md)).
 | --- | --- |
 | Where does code live in this repo? | [docs/contributing.en.md](contributing.en.md) (repository map) |
 | What did upstream dsh-TUI do, at which pin, on which lines? | [docs/references.en.md](references.en.md) |
+| How should an agent-runtime mechanism behave? | [docs/external-references.en.md](external-references.en.md) — Codex first, Kilo second |
+| How does a finished job or subagent reach the model? | [docs/events-and-wake.en.md](events-and-wake.en.md) |
 | How does this repo drive Claude Code? | [docs/claude-backend.en.md](claude-backend.en.md) |
 | What does the user mean by "claude", "reference-map", "исходники"? | this file |
 
@@ -22,11 +24,23 @@ pinned upstream table ([docs/references.en.md](references.en.md)).
 
 | The ask | Resolves to | First read |
 | --- | --- | --- |
+| "как в codex", "how does codex do X", "codex референс", "openai/codex" | Behaviour or structure of openai/codex | [docs/external-references.en.md](external-references.en.md) (pin + file map); the local clone when it exists |
+| "как в kilocode", "как в kilo", "kilocode референс", "Kilo-Org" | Behaviour or structure of Kilo-Org/kilocode | [docs/external-references.en.md](external-references.en.md); `packages/opencode`, `packages/core` |
+| "почему агент не просыпается", "wake", "пробуждение", "фоновый job не разбудил" | The event/wake model of this runtime | [docs/events-and-wake.en.md](events-and-wake.en.md) |
 | "исходники claude cli", "исходники Claude Code", "claude cli source", "source of the claude cli" | Sources of Claude Code, which are not in this repo | the local snapshot whose path is recorded in `LOCAL-FORK-NOTES.md`; the adapter here is `src/backends/claude/` |
 | "reference-map", "refference-map", "референс-мап", "рефференс-мап", "reference map" | The pinned upstream dsh-TUI map — not Claude, not a symbol index | [docs/references.en.md](references.en.md), local copy `.upstream/README.md` |
 | "посмотри как устроено в claude", "как в claude code", "how does claude do X" | Behaviour of Claude Code, unless the ask names a layer | the layer table below |
 
 </routing>
+
+<priority>
+
+Codex is the architectural reference and Kilo the operational one; the Claude
+Code snapshot is third. An ask that does not name a source starts at Codex, then
+Kilo, then the snapshot — and the snapshot answer is labelled as such, because it
+is a partial tree dated 2026-03-31.
+
+</priority>
 
 ## Claude Code sources: what exists on this machine
 

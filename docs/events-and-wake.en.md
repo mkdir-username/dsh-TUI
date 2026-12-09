@@ -1,0 +1,165 @@
+# Events and wake-ups: how a finished job reaches the model
+
+A turn ends, a background job is still running, and its exit code arrives while
+the agent is idle. Whether that fact reaches the model — and whether it is
+allowed to open a new turn — is the whole subject of this page. The mechanisms
+are cheap to get wrong in the same way: the notice is delivered into a queue
+that nobody drains, or the wake is latched behind a state that never expires.
+
+The two primary references for this behaviour are [openai/codex] and
+[Kilo-Org/kilocode]; where to find what in them is
+[docs/external-references.en.md](external-references.en.md). The Claude Code
+sources stay available but are a partial snapshot, so they are read last.
+
+## The three answers in one paragraph
+
+Codex separates the two directions by type: `EventMsg` is output only, and a
+turn starts exclusively from a new *input* (`Op`/`TurnInput`, a mailbox item
+with `trigger_turn`, or the durable queue). A finished background process is
+**not** an input there — its exit is published as an event, and the model learns
+about it from a state snapshot that every request carries ("exited; poll to
+collect &lt;id&gt;"). A finished subagent *is* an input: the child writes into the
+parent's mailbox, and one idempotent `maybe_start_turn_for_pending_work` decides
+whether that mail may open a turn. Kilo pushes instead: a background task's
+completion is turned into a synthetic prompt into the parent session, but only
+after a drain gate (`drain.hold`) says the session is not busy compacting. This
+repository's runtime (`@deepseek-ai/dsh-agent-loop`) pushes as well — a
+completion calls `followup`, which splices the notice into the inbox and asks the
+driver for a wake — and that wake used to be latched behind a user stop that
+never expired.
+
+## Codex: output is not input
+
+| Idea | Where |
+| --- | --- |
+| Three separate enums: input, output, status | `codex-rs/protocol/src/protocol.rs` |
+| One idempotent wake point | `codex-rs/core/src/tasks/mod.rs:609` (`maybe_start_turn_for_pending_work_with_sub_id`) |
+| Admission rules for an automatic turn | `codex-rs/core/src/session/turn_input.rs:947` (`reserve_pending_work_turn`) |
+| A user interrupt is sticky state, not a timer | `codex-rs/core/src/session/mod.rs:1747` (`mark_interrupted`), checked at `turn_input.rs:1051` (`should_wake_on_agent_messages`) |
+| Exit of a background process | `codex-rs/core/src/unified_exec/async_watcher.rs:308` (`emit_exec_end_for_unified_exec`) |
+| Where the model actually sees it | `codex-rs/core/src/context/world_state/command_sessions.rs:107` ("exited; poll to collect") |
+| Child completion becomes parent mail | `codex-rs/core/src/agent/control/completion.rs:29` |
+| Post-compaction durability by sequence number | `codex-rs/core/src/compact.rs:437`, `compact_pending_input.rs:12` |
+
+Four properties are worth copying:
+
+1. **One wake point, idempotent, with a reservation.** Every automatic start goes
+   through the same function, which first reserves the idle slot and re-checks
+   the reservation after the long context build (`tasks/mod.rs`) — otherwise an
+   interrupt during prompt assembly leaves a zombie turn.
+2. **Wake policy is a property of the input, not of the handler.** An item that
+   may not open a turn is enqueued as durable mail instead of being dropped or
+   retried by a heuristic.
+3. **A user interrupt is a status** (`Interrupted`) cleared only by a real
+   `TurnStarted`, not a debounce. It suppresses automatic turns, and it never
+   loses the mail: the mail stays queued for the next human turn.
+4. **Background processes are pull.** Nothing is lost when no wake happens,
+   because the next request carries the process list. This is the part our push
+   model has to compensate for.
+
+## Kilo: push the result, but hold the drain
+
+| Idea | Where |
+| --- | --- |
+| Background job service: statuses, completion deferred, promote, wait | `packages/core/src/background-job.ts:5` |
+| A finished task is injected into the parent as a synthetic prompt | `packages/opencode/src/tool/task.ts:306` (`injectBackgroundResult`) |
+| The notify effect: wait for the job, then inject | `packages/opencode/src/tool/task.ts:340` (`notifyBackgroundResult`) |
+| Promotion of a foreground task into background keeps the notifier | `packages/opencode/src/tool/task.ts:417` (`KiloTask.start`) |
+| Drain gate: hold delivery while the session drains | `packages/opencode/src/kilocode/session/drain.ts:23` (`hold`) |
+| Event definitions and the registry | `packages/opencode/src/bus/bus-event.ts:1` |
+| Compaction as its own session operation | `packages/opencode/src/session/compaction.ts` |
+
+Kilo's `notify` is the closest analogue of our watchdog: it waits on a
+completion deferred, takes a drain hold on the parent session, and then
+`ops.prompt(...)` — which is exactly "splice a notice and open a turn if idle".
+The drain hold is the part that answers "what about `/compact`": the delivery is
+deferred while the session is compacting instead of racing the compaction cycle.
+
+## This repository: push with a latch
+
+The runtime is DSH's `@deepseek-ai/dsh-agent-loop`. Its inbox has two lists and
+one claim rule:
+
+| Piece | Behaviour |
+| --- | --- |
+| `inbox.nextStep` | input for the next step boundary; `claim` takes **all** of it |
+| `inbox.nextTurn` | queued turns; `claim` takes **one** entry when the step is a turn's first |
+| `followup(message)` | → `nextTurn` + wake (`lib/index.js:579`) |
+| `steer(message)` | → `nextStep` + wake |
+| `inject(message)` | → `nextStep`, no wake — a notice is not a prompt |
+| `wakeDriver()` (`:630`) | starts a driver, or latches `wakeRequested` behind a running phase |
+| `kick().finally` (`:664`) | replays a latched wake when the turn ends and the inbox still has work |
+| `turn()` (`:737`) | first step claims one `nextTurn` entry, later steps claim `nextStep` |
+
+Three deliveries can strand a notice, and each has an owner:
+
+- **`inject` on an idle agent** — nothing calls the driver. The
+  `dsh-completion-wake` watchdog opens the turn (`~/.claude/dotfiles/dsh/plugins/dsh-completion-wake`).
+- **A claim whose proposed step is rejected** — the batch is consumed and not put
+  back; the same watchdog redelivers one copy.
+- **A manual `/compact` that owns the agent** — the cycle's hold takes machine
+  notices out and re-appends them without a wake; the watchdog's silent-snapshot
+  rule plus the core's `wakeRequested` replay cover the two halves of it.
+
+And one delivery is deliberately held: **the user's own stop**. `Esc` runs
+`cancel(..., { stop: true })`, the `dsh.user-stop` patch latches `userStop`
+(`~/.claude/dotfiles/dsh/bin/patch-dsh-user-stop.mjs`), and while the latch is
+armed nothing wakes the agent. That is the right instinct — the measured
+incident was a Stop-hook verdict that woke the agent 7 ms after the abort and
+cost a second `Esc`.
+
+### What was broken
+
+The latch never expired. It was cleared only by a human message, so after the
+first `Esc` of a session every later completion — a background job, a subagent,
+another session — stayed silent until the human typed. The watchdog's journal is
+the evidence: 137 `skip user-stop` records against 2 wakes
+(`~/.dsh/logs/completion-wake.jsonl`, 2026-12-09).
+
+### The rule now
+
+Release is decided by **provenance and teardown**, not by who is speaking:
+
+| Arrival | Result |
+| --- | --- |
+| a human message | releases the latch, wakes, carries the stop note |
+| `tool-jobs` / `subagent-settled` / `agent-message` after the cancelled turn's teardown (`phase.kind === 'idle'`) | releases the latch and wakes **once**, carrying the stop note |
+| the same completion racing the teardown | latch kept, notice placed in `nextStep` so the next turn carries it instead of losing it |
+| goal rounds, schedules, hook steers | still silenced until the human speaks |
+
+The placement in `nextStep` is not cosmetic: `claim` takes every `nextStep` entry
+but only one `nextTurn` entry, so a notice queued behind something in `nextTurn`
+would miss the turn that was opened for it.
+
+This is codex's "interrupt is sticky state" narrowed to the window it was meant
+for — the cancelled turn and its teardown — plus the push compensation codex does
+not need: because there is no state snapshot for a lost notice, a completion must
+be allowed to open a turn on its own.
+
+## Invariants
+
+1. A completion notice never dies silently: it either wakes a turn or rides one.
+2. One snapshot is one turn: the watchdog never opens a second turn for a notice
+   it already delivered.
+3. An abort still ends the turn: nothing from the cancelled turn's own tail opens
+   the next one.
+4. A notice that was already waiting when the human pressed `Esc` rides the
+   human's next turn instead of pre-empting it.
+
+The proofs live in `~/.claude/dotfiles/dsh`:
+`bin/__tests__/user-stop-behavior.test.mjs` (P1, P2, P2c, P2b, P5),
+`bin/__tests__/inbox-wake-behavior.test.mjs`, and the watchdog's
+`plugins/dsh-completion-wake/test/stop-hold.test.mjs`, which also mutates the
+guard away to show it is load-bearing.
+
+## Open questions this page does not answer
+
+- Codex keeps unsampled agent mail across compaction by sequence number; our
+  equivalent is an in-memory `watched` map plus a journal. A restart in the
+  middle of the window loses the wake, not the notice (the notice is in the
+  inbox), but the wake has to come from the human turn.
+- Kilo's drain hold covers compaction explicitly; our maintenance replay is a
+  `wakeRequested` latch, which is coarser but has the same effect.
+
+[openai/codex]: https://github.com/openai/codex
+[Kilo-Org/kilocode]: https://github.com/Kilo-Org/kilocode

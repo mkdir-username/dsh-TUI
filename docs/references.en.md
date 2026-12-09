@@ -1,5 +1,10 @@
 # Upstream reference map
 
+This page is the **dsh-TUI upstream pin** only — what the upstream project did at
+a fixed commit. The architecture references for the agent runtime itself live
+elsewhere: [openai/codex and Kilo-Org/kilocode](external-references.en.md), with
+the wake/event model in [events-and-wake.en.md](events-and-wake.en.md).
+
 The files that carry the mechanisms reviewed on 2026-11-11 in the upstream
 repository (`ccch1mneyyy/dsh-TUI`), pinned to commit
 `de73c6f3e5fa8c5b98b7fc87907395f5832c8aa3` (2026-11-10). Permalinks below point at
