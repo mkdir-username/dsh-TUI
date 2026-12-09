@@ -156,19 +156,23 @@ take. Silence there is not "the fact is available later", it is "the fact is
 behind whatever the human types next".
 
 So the stop keeps the reference's intent — the cancelled turn and its teardown
-never open the next turn — and gives up only the unbounded part. Release is
-decided by **provenance and teardown**, not by who is speaking:
+never open the next turn — and gives up only the unbounded part. The latch stays
+armed; a completion may **borrow exactly one wake** from it:
 
 | Arrival | Result |
 | --- | --- |
-| a human message | releases the latch, wakes, carries the stop note |
-| `tool-jobs` / `subagent-settled` / `agent-message` after the cancelled turn's teardown (`phase.kind === 'idle'`) | releases the latch and wakes **once**, carrying the stop note |
-| the same completion racing the teardown | latch kept, notice placed in `nextStep` so the next turn carries it instead of losing it |
-| goal rounds, schedules, hook steers | still silenced until the human speaks |
+| a human message | clears the latch, wakes, carries the stop note |
+| `tool-jobs` / `subagent-settled` / `agent-message` after the cancelled turn's teardown (`phase.kind === 'idle'`) | arms one borrowed wake, which the driver consumes; the latch itself stays armed, so nothing else gets through |
+| the same completion racing the teardown | arms nothing, notice placed in `nextStep` so the next turn carries it instead of losing it |
+| goal rounds, schedules, hook steers | still refused while the latch is armed — the borrowed wake is provenance-scoped, not a general amnesty |
 
-The placement in `nextStep` is not cosmetic: `claim` takes every `nextStep` entry
-but only one `nextTurn` entry, so a notice queued behind something in `nextTurn`
-would miss the turn that was opened for it.
+Two details matter. The borrowed wake is consumed inside `wakeDriver`, so a
+second sender cannot inherit it, and a human message drops any unspent arming.
+The placement in `nextStep` is not cosmetic either: `claim` takes every
+`nextStep` entry but only one `nextTurn` entry, so a notice queued behind
+something in `nextTurn` would miss the turn that was opened for it — and that
+same rule is why machine input already queued in `nextStep` rides the borrowed
+turn, which is why the stop note is spliced in front of it.
 
 This is codex's "interrupt is sticky state" narrowed to the window it was meant
 for — the cancelled turn and its teardown — plus the push compensation codex does
