@@ -309,7 +309,6 @@ const dict = {
   'rewind-session-changed': { zh: '会话已切换，回退已放弃', en: 'The session changed; the rewind was dropped' },
   'tree-unavailable': { zh: '会话树不可用——持久化服务未加载', en: 'Session tree unavailable — session persistence not loaded' },
   'fork-unavailable': { zh: '分叉不可用——会话服务未加载', en: 'Fork unavailable — session services not loaded' },
-  'fork-while-working': { zh: '回合运行中，无法分叉会话', en: 'Cannot fork while a turn is running' },
   'fork-failed': { zh: '分叉失败 · {{err}}', en: 'Fork failed · {{err}}' },
   'fork-create-failed': { zh: '分叉失败——无法创建分叉会话', en: 'Fork failed — could not create the forked session' },
   'fork-attach-failed': { zh: '已分叉，但工作区挂载失败 · {{err}}', en: 'Session forked, but workspace attachment failed · {{err}}' },
@@ -320,6 +319,9 @@ const dict = {
   'fork-session-unreadable': { en: 'Cannot read "{{name}}": {{err}}' },
   'fork-session-open-turn': { en: '"{{name}}" is mid-turn — nothing was forked; try again once it settles' },
   'fork-named-unsupported': { en: 'This backend forks only the current session' },
+  // The switch is the feedback; this line only confirms that the window moved
+  // and that the source kept its own turn.
+  'fork-created': { en: 'Fork created — you are in the copy' },
   'fork-done': {
     zh: '已分叉 · {{command}}',
     en: 'forked · {{command}}',

@@ -434,7 +434,7 @@ export function attachDshExtensions(
   // Session actions close over these inert placeholders; they are installed
   // below, before the channel starts.
   let settleManualCompaction!: () => Promise<void>
-  let resumeInto!: (sessionId: string, kind: 'resume' | 'agent-view', keepCurrent: boolean) => Promise<ResumeResult>
+  let resumeInto!: (sessionId: string, kind: 'resume' | 'agent-view' | 'fork', keepCurrent: boolean) => Promise<ResumeResult>
   let adoptLiveAgent!: (target: Agent) => Promise<ResumeResult>
   let rewindToNodeAction!: (sessionId: string, seq: number | 'tip', mode?: 'rewind' | 'fork') => Promise<{ childId: string; text: string } | null>
 
@@ -747,6 +747,10 @@ export function attachDshExtensions(
     notify,
     source: () => binding.agent.session,
     createDetachedHandle,
+    // The same door `/resume` and `/agentview` use: it mounts the copy and
+    // PARKS the session being left, so a turn that was running there keeps
+    // running instead of dying with the switch.
+    adopt: childId => resumeInto(childId, 'fork', true),
     // The local pass publishes first, and the global one reads every log — so
     // a match answers as soon as it appears and never waits for the full pass.
     listSessions: (onEnriched, onPartial) => state.listSessions(onEnriched, onPartial),

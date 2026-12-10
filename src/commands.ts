@@ -327,17 +327,21 @@ export function localizedDescription(command: LocalCommand & { descriptionKey?: 
  * what a gate SAYS and for the `/` suggestion overlay that sinks the rows
  * affecting the running conversation — so the refusal text and the overlay
  * annotation can never drift. WHETHER a command is refused still lives in each
- * gate's own `state.working` / `channel.working` branch — the 11 bail-outs under
+ * gate's own `state.working` / `channel.working` branch — the bail-outs under
  * `src/dsh-adapter/` plus the UI-side gates that share the same refusals — so
  * a new gate means a new entry here: `scripts/verify-command-hold.ts` fails when
  * a `working` bail-out under `src/dsh-adapter/` notifies with a literal key of
  * its own, and when a new name joins this dictionary without a conscious edit
  * there. A `t(...)` call in a gate pins the key type, so removing an entry from
  * the dict fails the build.
+ *
+ * `/fork` is deliberately ABSENT: forking a session mid-turn is legal. The copy
+ * is cut at the last completed turn and the window then moves into it, while the
+ * source keeps its running turn in the background (`session-fork.ts`,
+ * `resumeInto(..., 'fork', true)`), so there is nothing to refuse.
  */
 export const WORKING_GATE_NOTICES = {
   new: 'new-session-while-working',
-  fork: 'fork-while-working',
   model: 'model-switch-while-working',
   preset: 'preset-agent-running',
   workspace: 'workspace-switch-working',

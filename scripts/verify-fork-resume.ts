@@ -90,10 +90,14 @@ async function fork(channel: ChannelState, ctx: ContextType): Promise<SessionIdT
   const before = new Set((await ctx.sessionPersistence.list()).map(row => row.header.id))
   assert.equal(await channel.forkSession(), true, channel.notifications.map(row => row.text).join('\n'))
   const added = (await ctx.sessionPersistence.list()).filter(row => !before.has(row.header.id))
-  assert.equal(added.length, 1, 'one detached copy is persisted')
+  assert.equal(added.length, 1, 'one copy is persisted')
   const id = added[0]!.header.id
-  assert.equal(ctx.agents.get(id), undefined, 'the detached handle releases its Agent')
-  assert.equal(ctx.sessions.get(id), undefined, 'the detached handle releases its live Session')
+  // `/fork` ENTERS the copy: the window is bound to it and its Agent is live in
+  // this process, instead of the copy being written and left for a later
+  // `/resume`.
+  assert.equal(String(channel.sessionId), String(id), '/fork switches the window to the copy')
+  assert.equal(ctx.agents.get(id)?.session.id, id, 'the copy is mounted, not left detached')
+  assert.equal(channel.working, false, 'the copy starts on an idle session')
   return id
 }
 
@@ -111,8 +115,11 @@ function assertCopy(
   const marker = copy.events[inherited.length]
   assert.equal(marker?.type, 'session/end-seed')
   assert.deepEqual(marker?.data, { inherited: true }, 'the final inherited marker belongs to the new Session')
-  assert.deepEqual(copy.events.at(-1)?.data, { title, messageSeqs: [], source: { kind: 'user' } })
-  assert.equal(copy.events.at(-1)?.type, 'session/title', 'the offline Fork title survives strict cold admission')
+  // The title is written offline before the switch and then survives the mount
+  // that follows it — so it is looked up, not assumed to be the last event (a
+  // mounted copy appends its own start marker after it).
+  const titleEvent = copy.events.findLast(event => event.type === 'session/title')
+  assert.deepEqual(titleEvent?.data, { title, messageSeqs: [], source: { kind: 'user' } }, 'the Fork title survives strict cold admission')
 }
 
 try {
@@ -128,48 +135,45 @@ try {
   const originalEvents = source.snapshotEvents()
   const originalHeader = source.header
   const copyId = await fork(channel, original)
-  assert.equal(channel.sessionId, source.id, '/fork preserves the foreground Session')
-  assert.equal(channel.agentId, source.id)
-  assert.equal(channel.sessionTitle, 'Source conversation')
-  assert.equal(channel.working, false)
-  assert.equal(original.agents.get(source.id), handle.agent)
+  assert.equal(channel.agentId, copyId)
+  assert.equal(channel.sessionTitle, 'Fork: Source conversation')
+  // An IDLE source is released by the switch (its log is untouched, so a later
+  // `/resume` reopens it); only a source with a RUNNING turn is parked. What a
+  // fork must never do is append to or lose that log.
+  assert.equal(original.agents.get(source.id), undefined, 'the idle source is released, not left mounted')
   assert.deepEqual(source.header, originalHeader)
   assert.deepEqual(source.snapshotEvents(), originalEvents, '/fork never appends to the source log')
 
   // A fresh provider cannot serve a pending in-memory copy or a decoded cache.
   // Its released V4 relationship validator must admit the inherited marker
   // still naming fork-source. Without parentSession, this exact read fails.
+  // The copy is MOUNTED by the switch, so it is read through a cold reader —
+  // re-resuming a log this process already drives is what the mount ledger
+  // exists to refuse.
   const reopened = await runtime()
   const copy = await readCold(reopened, copyId)
   assertCopy(copy, source.id, originalEvents, 'Fork: Source conversation')
   assert.deepEqual((await readCold(reopened, source.id)).events, originalEvents)
-  const resumed = await reopened.agents.resume({ resumeSessionId: copyId })
-  assert.equal(resumed.agent.session.header.parentSession, source.id)
-  assert.equal(resumed.agent.session.inheritedEventCount, originalEvents.length)
-  assert.deepEqual(resumed.agent.session.snapshotEvents().slice(0, copy.events.length), copy.events)
-  assert.equal(resumed.agent.status, 'idle', 'resume does not deliver the inherited history to a model')
 
-  const resumedChannel = createChannel(reopened, resumed.agent, { handle: resumed, ...route, cwd: root, activity: false })
-  channels.push(resumedChannel)
-  assert.equal(resumedChannel.sessionTitle, 'Fork: Source conversation')
-  closeTurnWithDelivery(resumed.agent.session, 2)
-  await reopened.sessionPersistence.flush()
-  const nestedSeed = resumed.agent.session.snapshotEvents()
-  const nestedId = await fork(resumedChannel, reopened)
-  assert.equal(resumedChannel.sessionId, copyId)
-  assert.deepEqual(resumed.agent.session.snapshotEvents(), nestedSeed)
+  // The copy is a live session: the next turn closes on it and a nested fork is
+  // cut from ITS log, asked for MID-TURN — the copy must keep that open turn,
+  // and the nested copy must inherit only the closed prefix.
+  const mounted = original.agents.get(copyId)
+  assert.ok(mounted !== undefined, 'the copy is a live Agent')
+  closeTurnWithDelivery(mounted.session, 2)
+  await original.sessionPersistence.flush()
+  const nestedSeed = mounted.session.snapshotEvents()
+  mounted.session.append('turn/start', { turn: 99 })
+  const nestedId = await fork(channel, original)
+  assert.equal(String(channel.agentId), String(nestedId))
+  assert.equal(mounted.session.snapshotEvents().length, nestedSeed.length + 1, 'the source keeps its own open turn')
 
-  const nestedRuntime = await runtime()
-  const nested = await readCold(nestedRuntime, nestedId)
+  const nested = await readCold(reopened, nestedId)
   assertCopy(nested, copyId, nestedSeed, 'Fork: Fork: Source conversation')
   const deliveries = nested.events.filter(event => event.type === 'session-log-deepseek/delivery-accepted')
   assert.deepEqual(deliveries.map(event => (event.data as { sessionId: string }).sessionId), [source.id, copyId])
   assert.ok(deliveries.every(event => event.seq < nested.inheritedEventCount), 'both ancestor delivery markers belong to the inherited prefix')
-  const nestedResumed = await nestedRuntime.agents.resume({ resumeSessionId: nestedId })
-  assert.equal(nestedResumed.agent.session.inheritedEventCount, nestedSeed.length)
-  assert.deepEqual(nestedResumed.agent.session.snapshotEvents().slice(0, nested.events.length), nested.events)
-  assert.equal(nestedResumed.agent.status, 'idle')
-  console.log('PASS detached /fork and nested /fork: V4 cold read, real resume, exact seed, lineage, titles and unchanged foreground')
+  console.log('PASS /fork enters the copy: switch, mid-turn cut, V4 cold read, exact seed, lineage, titles and a nested fork')
 } finally {
   for (const channel of channels) channel.releaseContributions()
   for (const ctx of contexts.reverse()) await ctx.fiber.dispose()

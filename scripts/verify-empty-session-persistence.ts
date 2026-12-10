@@ -440,6 +440,7 @@ async function verify(compression: 'zstd' | 'none'): Promise<SessionId> {
             forks.push(handle)
             return { handle, release: async () => { await handle.dispose() } }
           },
+          adopt: async () => ({ ok: false }),
         },
       )
       const driveFork = async (): Promise<string> => {
@@ -881,6 +882,7 @@ async function verifyCutPolicyReplay(): Promise<void> {
           handles.push(handle)
           return { handle, release: async () => { releases++ } }
         },
+        adopt: async () => ({ ok: false }),
       },
     )
     const driveFork = async (source: Session): Promise<AgentHandle> => {

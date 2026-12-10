@@ -45,7 +45,7 @@ const isLocal = (name: string): boolean =>
 // ── 1+2: the gated set names real commands with real notices ───────────────
 const gated = Object.keys(WORKING_GATE_NOTICES)
 assert.deepEqual(gated, [
-  'new', 'fork', 'model', 'preset', 'workspace', 'update',
+  'new', 'model', 'preset', 'workspace', 'update',
   'resume', 'rewind', 'kernel', 'dsh', 'codex', 'claude', 'channel',
 ])
 for (const name of gated) {
@@ -221,9 +221,11 @@ for (const file of files) {
 // loop with zero branches — every assertion above then passes vacuously while
 // item 5's dictionary → command direction stays satisfied, which is the one
 // hole item 6 exists to close. Pin the floor so the guard cannot go quiet:
-// ten after `/compact` stopped refusing (its four bail-outs are gone).
+// ten after `/compact` stopped refusing (its four bail-outs are gone), eight
+// after `/fork` did (its core and extension bail-outs became a cut at the last
+// completed turn plus a switch — a fork mid-turn is legal now).
 assert.ok(
-  gateBranches >= 10,
+  gateBranches >= 8,
   `only ${gateBranches} \`working\` bail-outs inspected under src/dsh-adapter/; `
   + 'item 6 assumes the channel gates live there as bail-out branches',
 )

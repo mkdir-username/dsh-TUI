@@ -4,10 +4,9 @@ import { SessionId, type Session, type SessionEvent } from '@deepseek-ai/dsh-ses
 import { randomUUID } from 'node:crypto'
 import type { SessionSummary } from '../../adapter/ports/channel-session.js'
 import { t } from '../../i18n.js'
-import { WORKING_GATE_NOTICES } from '../../commands.js'
 import { resolveDshProfileName } from '../../update.js'
 import { recordedModelRoute, type ModelRoute } from '../../modelRoute.js'
-import { appendSessionTitle, liveSessionCreateOptions, sliceLiveSessionSeed, snapshotLiveSessionEvents } from '../compat/index.js'
+import { appendSessionTitle, liveSessionCreateOptions, snapshotLiveSessionEvents } from '../compat/index.js'
 import { readStoredSession, type SessionReader, type StoredSession } from '../compat/persistence.js'
 import { createFreshAgent, isUnstoredFreshSession } from '../fresh-agent.js'
 import { resolveRecordedPreset } from '../preset-resolution.js'
@@ -94,6 +93,8 @@ export function createForkSessionAction(
     notify: ChannelState['notify']
     source(): Session
     createDetachedHandle(create: () => Promise<AgentHandle>): Promise<{ handle: AgentHandle; release(): Promise<void> }>
+    /** Mount the fresh copy in this window, parking the session being left. */
+    adopt(childId: string): Promise<{ ok: boolean }>
     listSessions(
       onEnriched?: (row: SessionSummary) => void,
       onPartial?: (rows: readonly SessionSummary[]) => void,
@@ -119,10 +120,11 @@ export function createForkSessionAction(
 
     /** This session at its tip — the default `/fork`, and the named-to-self case. */
     const liveSource = async (): Promise<ForkSource | undefined> => {
-      if (state.working) {
-        deps.notify(t(WORKING_GATE_NOTICES.fork), { color: 'warning' })
-        return undefined
-      }
+      // A running turn is not a refusal: the copy is cut at the last COMPLETED
+      // turn, so the half-written turn never seeds it (the seed validator
+      // refuses an open turn, which is why this used to bail out instead). The
+      // running turn itself stays where it is — the source keeps streaming
+      // while this window moves into the copy.
       await deps.settleCompaction()
       const neverStored = isUnstoredFreshSession(entrySession)
       try {
@@ -133,7 +135,9 @@ export function createForkSessionAction(
           preset: runningPresetOf(entrySession),
           route: undefined,
           neverStored,
-          cut: neverStored ? snapshotLiveSessionEvents(entrySession) : sliceLiveSessionSeed(entrySession),
+          cut: neverStored
+            ? snapshotLiveSessionEvents(entrySession)
+            : splitCompletedTurns(snapshotLiveSessionEvents(entrySession)).cut,
         }
       } catch (error) {
         deps.notify(t('fork-failed', { err: error instanceof Error ? error.message : String(error) }), { color: 'error' })
@@ -264,9 +268,20 @@ export function createForkSessionAction(
       const sourceTitle = fork.title.trim()
       appendSessionTitle(String(childId), `Fork: ${sourceTitle === '' ? String(fork.sessionId).slice(0, 8) : sourceTitle}`)
     } finally {
-      // The offline title write is the last touch; from here the fork is the
-      // user's to resume somewhere else.
+      // The offline title write is the last touch this process makes without
+      // mounting the copy; the adoption below reserves it again through its own
+      // ledger door (a held pin here would look like another process's mount).
       reservation.abandon()
+    }
+    // The copy is the session this window continues in. `adopt` is the switch
+    // door the session screen already uses: it parks the session being left —
+    // a RUNNING turn keeps running there — and mounts the copy under the ledger.
+    // A refusal leaves the copy on disk, so the report below still names a way in.
+    const adopted = await deps.adopt(String(childId))
+    if (!deps.owner.current()) return true
+    if (adopted.ok) {
+      deps.notify(t('fork-created'), { timeoutMs: 6000 })
+      return true
     }
     // The same command a giving-up restart prints: the launcher owns how the
     // copy is entered, so the notice never promises a form this launch lacks.

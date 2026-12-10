@@ -303,11 +303,12 @@ export function createSessionSwitch(ctx: Pick<ChannelHost, 'logger' | 'dispatchD
   }
 
   /**
-   * `/resume` (and the adoption of a rewind's fork, `kind: 'rewind'`): a
-   * persisted session of the bound backend replaces the bound one. The bound
-   * session is closed by the adoption; a running turn refuses the switch.
+   * `/resume` (and the adoption of a rewind's fork, `kind: 'rewind'`, and of a
+   * `/fork` copy, `kind: 'fork'`): a persisted session of the bound backend
+   * replaces the bound one. The bound session is closed by the adoption; a
+   * running turn refuses the switch, except when entering a fork's own copy.
    */
-  const resumeSession = async (sessionId: string, kind: 'resume' | 'rewind' = 'resume'): Promise<ResumeResult> => {
+  const resumeSession = async (sessionId: string, kind: 'resume' | 'rewind' | 'fork' = 'resume'): Promise<ResumeResult> => {
     const opener = deps.resumeOpener?.()
     if (opener === undefined) {
       deps.unavailable('resume')
@@ -318,7 +319,10 @@ export function createSessionSwitch(ctx: Pick<ChannelHost, 'logger' | 'dispatchD
     const adoption = binding.capture()
     const current = (): boolean => deps.owner.current() && binding.isCurrent(adoption)
     const state = deps.state()
-    if (state.working) {
+    // A fork's copy is a session of its own, and entering it is the whole point
+    // of the command: refusing here because the session being LEFT is busy would
+    // only reproduce the old dead end. Its turn is cancelled by the switch.
+    if (state.working && kind !== 'fork') {
       notify(t(kind === 'rewind' ? WORKING_GATE_NOTICES.rewind : WORKING_GATE_NOTICES.resume), { color: 'warning' })
       return { ok: false, reason: 'working' }
     }

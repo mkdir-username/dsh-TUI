@@ -95,6 +95,10 @@ try {
         children.push(handle)
         return { handle, release: async () => {} }
       },
+      // This harness has no window to switch, so the action must fall back to
+      // the entry command — the branch that keeps a copy reachable when the
+      // mount refuses.
+      adopt: async () => ({ ok: false }),
       listSessions: async () => [{
         id: sourceId,
         kind: { kind: 'root' as const },
@@ -215,6 +219,7 @@ try {
         twinChildren.push(handle)
         return { handle, release: async () => {} }
       },
+      adopt: async () => ({ ok: false }),
       listSessions: async () => [
         listedRow(sourceId, 'Named fork source', 100, 10),
         listedRow(twinId, 'Named fork source', 900, 20),
@@ -246,6 +251,7 @@ try {
       notify: text => { incompleteNotices.push(text) },
       source: () => current.agent.session,
       createDetachedHandle: async create => ({ handle: await create(), release: async () => {} }),
+      adopt: async () => ({ ok: false }),
       listTimeoutMs: 20,
       listSessions: (_onEnriched, onPartial) => {
         onPartial?.(partial)
@@ -277,6 +283,7 @@ try {
         managedChildren.push(handle)
         return { handle, release: async () => {} }
       },
+      adopt: async () => ({ ok: false }),
       listSessions: async () => [listedRow(sourceId, 'Named fork source', 100, 10)],
     },
   )

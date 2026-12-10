@@ -107,7 +107,7 @@ export function createSessionResumeActions(
     settleCompaction(): Promise<void>
     sessionSwitchVetoed(kind: 'new' | 'resume' | 'agent-view', targetSessionId?: string): Promise<boolean>
     notify: ChannelState['notify']
-    notifySessionSwitched(kind: 'new' | 'resume' | 'agent-view', sessionId: string, previousSessionId: string): void
+    notifySessionSwitched(kind: 'new' | 'resume' | 'agent-view' | 'fork', sessionId: string, previousSessionId: string): void
     runtime: AdapterRuntimeOptions
   },
 ) {
@@ -145,7 +145,7 @@ export function createSessionResumeActions(
   /** Resume a persisted session, optionally parking the attached agent for agent-view attachment. */
   const resume = async (
     sessionId: string,
-    kind: 'resume' | 'agent-view',
+    kind: 'resume' | 'agent-view' | 'fork',
     keepCurrent: boolean,
     adoption: ReturnType<Binding['capture']>,
     entrySession?: Agent['session'],
@@ -320,7 +320,7 @@ export function createSessionResumeActions(
     return reservation
   }
 
-  const resumeInto = async (sessionId: string, kind: 'resume' | 'agent-view', keepCurrent: boolean): Promise<ResumeResult> => {
+  const resumeInto = async (sessionId: string, kind: 'resume' | 'agent-view' | 'fork', keepCurrent: boolean): Promise<ResumeResult> => {
     const adoption = deps.binding.capture()
     const agents = ctx.get('agents') as ResumeAgents | undefined
     if (!agents) {

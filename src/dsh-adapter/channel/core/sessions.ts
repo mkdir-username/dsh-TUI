@@ -45,7 +45,7 @@ export function createCoreSessionActions(deps: {
   prefs: ChannelLaunchOptions['sessionPrefs']
   resumeCommand: ChannelLaunchOptions['resumeCommand']
   /** The core `/resume` transaction (session-switch.ts). */
-  resume(sessionId: string, kind: 'resume' | 'rewind'): Promise<ResumeResult>
+  resume(sessionId: string, kind: 'resume' | 'rewind' | 'fork'): Promise<ResumeResult>
   /** Whether `/resume` is offered (the backend's `open` and catalog). */
   canOpen: boolean
 }) {
@@ -205,10 +205,12 @@ export function createCoreSessionActions(deps: {
     },
 
     /**
-     * `/fork`: a persisted copy of the bound session under a new id; the live
-     * session keeps running untouched (the DSH `/fork` semantics). The notice
-     * names how to enter the copy. A named source belongs to the DSH extension
-     * — this core serves one backend's catalog and cannot read another log.
+     * `/fork`: a persisted copy of the bound session under a new id, entered at
+     * once (the DSH extension mounts the copy and parks the session it leaves).
+     * The core path is the fallback for a backend without that extension: it
+     * forks the same way and adopts the copy through the session-switch
+     * transaction. A named source belongs to the DSH extension — this core
+     * serves one backend's catalog and cannot read another log.
      */
     async forkSession(rawSource?: string) {
       if (parseForkArgument(rawSource ?? '') !== undefined) {
@@ -217,10 +219,6 @@ export function createCoreSessionActions(deps: {
       }
       const fork = caps().fork
       if (fork === undefined) { unavailable('fork'); return false }
-      if (deps.state().working) {
-        notify(t(WORKING_GATE_NOTICES.fork), { color: 'warning' })
-        return false
-      }
       let forked: { readonly sessionId: string }
       try {
         forked = await fork.fork()
@@ -229,6 +227,10 @@ export function createCoreSessionActions(deps: {
         return false
       }
       if (!deps.owner.current()) return true
+      // The copy is persisted whatever happens next; a refused switch still
+      // names it, so the fork never disappears without a way in.
+      const adopted = await deps.resume(forked.sessionId, 'fork')
+      if (adopted.ok || !deps.owner.current()) return true
       const command = deps.resumeCommand?.(forked.sessionId) ?? `/resume ${forked.sessionId}`
       notify(t('fork-done', { id: forked.sessionId, command }), { timeoutMs: 8000 })
       return true
