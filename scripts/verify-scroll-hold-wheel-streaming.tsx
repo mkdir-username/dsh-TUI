@@ -35,7 +35,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync, rmSync } from 'node:fs'
 import type { Channel, ChatRow } from '../src/dsh-adapter/channel.js'
-import type { AnchorTraceNote, ListGeometryNote, ScrollGeometryNote } from '../src/ink/geometry-trace.js'
+import type { AnchorTraceNote, ListGeometryNote, NavigationTraceNote, ScrollGeometryNote } from '../src/ink/geometry-trace.js'
 
 const TRACE = join(tmpdir(), `dsh-scroll-hold-${process.pid}.jsonl`)
 process.env.DSH_TUI_GEOMETRY_TRACE = TRACE
@@ -138,6 +138,7 @@ type GeometryFrame = {
   scroll: ScrollGeometryNote[]
   list: ListGeometryNote | null
   anchor?: AnchorTraceNote | null
+  nav?: NavigationTraceNote[]
 }
 function traceFrames(): GeometryFrame[] {
   try {
@@ -420,6 +421,17 @@ const controlNotes = traceFrames().slice(frameMark).flatMap(frame => frame.scrol
 check('the follow stays pinned at the bottom', controlNotes.length > 0 && controlNotes.every(note => note.sticky))
 check('the follow position advances with the content', (controlNotes.at(-1)?.scrollTop ?? 0) > controlTop,
   `${controlTop} -> ${controlNotes.at(-1)?.scrollTop ?? controlTop}`)
+
+// The trace has to NAME the caller that re-pins the follow: `wheelDir` says the
+// intent is gone, and only a `file:line` says who took it. The Ctrl+End jump
+// above is a real navigation through React, so a stack that resolves to
+// `unknown` there would be useless against a live trackpad report.
+const navNotes = traceFrames().flatMap(frame => frame.nav ?? [])
+const navJump = navNotes.filter(note => note.kind === 'bottom')
+check('the trace names the navigation caller', navNotes.length > 0 && navNotes.every(note => note.from !== 'unknown'),
+  navNotes.map(note => `${note.kind}@${note.from}`).join(', ') || 'no navigation note captured')
+check('the Ctrl+End jump is attributed', navJump.length > 0,
+  navNotes.map(note => note.kind).join(',') || 'none')
 
 if (failed > 0) {
   dumpFrames(gestureFrames, 'gesture frames')

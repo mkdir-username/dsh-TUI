@@ -10,6 +10,10 @@
  * Zero overhead when the env is unset: every entry point returns on a
  * module-const boolean, so the disabled path is a single predictable branch.
  *
+ * Navigation notes (scrollTo / scrollToElement / scrollToBottom) carry the
+ * caller that took the reader's intent: `wheelDir` shows the follow is off,
+ * this shows who turned it off, which a frame dump alone cannot answer.
+ *
  * Ordering contract: causes and React-side notes (list geometry, aux) land
  * BETWEEN frames — at event/commit time, before the throttled paint. The
  * renderer adds scroll geometry during the paint; endGeometryFrame flushes
@@ -103,12 +107,25 @@ export type AnchorTraceNote = {
   scrollTop: number
 }
 
+/**
+ * An explicit navigation (`scrollTo` / `scrollToElement` / `scrollToBottom`)
+ * and the source that asked for it. These are the only entry points that reset
+ * the reader's wheel intent, so this note answers "the follow re-attached — who
+ * did it" without a debugger attached to a live trackpad gesture.
+ */
+export type NavigationTraceNote = {
+  kind: 'to' | 'element' | 'bottom'
+  /** First caller outside node_modules and this renderer pair, as `dir/file:line`. */
+  from: string
+}
+
 interface TraceState {
   frame: number
   cause: FrameCause | null
   scroll: ScrollGeometryNote[]
   list: ListGeometryNote | null
   anchor: AnchorTraceNote | null
+  nav: NavigationTraceNote[]
   aux: Record<string, number>
 }
 
@@ -118,6 +135,7 @@ let state: TraceState = {
   scroll: [],
   list: null,
   anchor: null,
+  nav: [],
   aux: {}
 }
 
@@ -151,6 +169,36 @@ export function noteAuxNumber(key: string, value: number): void {
   state.aux[key] = value
 }
 
+/** Frames that are the trace itself, never the answer to "who asked for this". */
+const SKIPPED_CALLERS = ['/ink/components/ScrollBox.', '/ink/geometry-trace.']
+
+/**
+ * `dir/file:line` of the code that called into the scroll box. React's own
+ * dispatcher is skipped along with node_modules: it names the component being
+ * re-rendered, not the line that decided to pin the transcript.
+ */
+function navigationCaller(): string {
+  const limit = Error.stackTraceLimit
+  Error.stackTraceLimit = 30
+  const stack = new Error().stack ?? ''
+  Error.stackTraceLimit = limit
+  for (const line of stack.split('\n').slice(1)) {
+    if (line.includes('node_modules')) continue
+    if (SKIPPED_CALLERS.some(skip => line.includes(skip))) continue
+    const match = /\(?([^()\s]+):(\d+):\d+\)?$/.exec(line)
+    if (match === null) continue
+    return `${match[1]!.split('/').slice(-2).join('/')}:${match[2]}`
+  }
+  return 'unknown'
+}
+
+/** Tag a navigation with its caller. Per frame, not latest-wins: two
+ *  navigations landing before one paint are exactly the case worth seeing both. */
+export function noteNavigation(kind: NavigationTraceNote['kind']): void {
+  if (!GEOMETRY_TRACE_ENABLED) return
+  state.nav.push({ kind, from: navigationCaller() })
+}
+
 /** Paint begins: just tag the frame id — inter-frame notes belong to it. */
 export function beginGeometryFrame(frame: number): void {
   if (!GEOMETRY_TRACE_ENABLED) return
@@ -169,6 +217,7 @@ export function endGeometryFrame(durationMs: number): void {
       scroll: state.scroll,
       list: state.list,
       anchor: state.anchor,
+      nav: state.nav,
       aux: state.aux
     })
     try {
@@ -177,5 +226,5 @@ export function endGeometryFrame(durationMs: number): void {
       // Unwritable path etc. — forensics must never break rendering.
     }
   }
-  state = { frame: -1, cause: null, scroll: [], list: null, anchor: null, aux: {} }
+  state = { frame: -1, cause: null, scroll: [], list: null, anchor: null, nav: [], aux: {} }
 }

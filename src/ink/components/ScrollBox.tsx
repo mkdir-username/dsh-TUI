@@ -4,7 +4,7 @@ import { FRAME_INTERVAL_MS } from '../constants.js';
 import { markScrollActivity } from '../../bootstrap/state.js';
 import type { DOMElement } from '../dom.js';
 import { markDirty, scheduleRenderFrom } from '../dom.js';
-import { noteFrameCause } from '../geometry-trace.js';
+import { noteFrameCause, noteNavigation } from '../geometry-trace.js';
 import { markCommitStart } from '../reconciler.js';
 import { swallowNestedUpdateOverflow } from '../update-overflow-guard.js';
 import type { WheelEvent } from '../events/wheel-event.js';
@@ -198,6 +198,7 @@ function ScrollBox({
       const el = domRef.current;
       if (!el) return;
       navigationSerialRef.current++;
+      noteNavigation('to');
       // Explicit false overrides the DOM attribute so manual scroll
       // breaks stickiness. Render code checks ?? precedence.
       el.stickyScroll = false;
@@ -215,6 +216,7 @@ function ScrollBox({
       const box = domRef.current;
       if (!box) return;
       navigationSerialRef.current++;
+      noteNavigation('element');
       box.stickyScroll = false;
       box.lastWheelDir = 0;
       box.pendingScrollDelta = undefined;
@@ -288,6 +290,7 @@ function ScrollBox({
       const el = domRef.current;
       if (!el) return;
       navigationSerialRef.current++;
+      noteNavigation('bottom');
       el.scrollAnchor = undefined;
       const viewportH = el.scrollViewportHeight ?? 0;
       const maxScroll = Math.max(0, (el.scrollHeight ?? 0) - viewportH);
