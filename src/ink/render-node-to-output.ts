@@ -1,7 +1,7 @@
 import indentString from 'indent-string'
 import { applyTextStyles } from './colorize.js'
 import type { DOMElement } from './dom.js'
-import { GEOMETRY_TRACE_ENABLED, noteScrollGeometry } from './geometry-trace.js'
+import { GEOMETRY_TRACE_ENABLED, noteScrollGeometry, recordFollowReattach } from './geometry-trace.js'
 import getMaxWidth from './get-max-width.js'
 import type { Rectangle } from './layout/geometry.js'
 import type { CachedLayout } from './node-cache.js'
@@ -1765,6 +1765,23 @@ function renderNodeToOutput(
             !intentUp &&
             scrollTopBeforeFollow >= prevMaxScroll
           ) {
+            // No wheel and no navigation, yet the follow came back: the reader
+            // never asked for this. It only happens on a state the session lost
+            // (a restored flag, a re-measured max), so record it once per event.
+            if ((node.lastWheelDir ?? 0) === 0) {
+              recordFollowReattach({
+                cause: 'sticky-restore',
+                from: scrollTopBeforeFollow,
+                to: maxScroll,
+                maxScroll,
+                prevMaxScroll,
+                scrollHeight,
+                prevScrollHeight,
+                innerHeight,
+                clampMin: node.scrollClampMin,
+                clampMax: node.scrollClampMax
+              })
+            }
             node.stickyScroll = true
             node.onStickyRestore?.()
           }

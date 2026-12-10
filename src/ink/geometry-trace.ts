@@ -20,7 +20,9 @@
  * and resets. First-noted cause wins (the origin of the frame chain); no
  * note at paint time means a plain reconciler commit.
  */
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 
 export type FrameCause =
   | 'react-commit'
@@ -195,8 +197,65 @@ function navigationCaller(): string {
 /** Tag a navigation with its caller. Per frame, not latest-wins: two
  *  navigations landing before one paint are exactly the case worth seeing both. */
 export function noteNavigation(kind: NavigationTraceNote['kind']): void {
+  const note = { kind, from: navigationCaller() }
+  // Recorded with the trace off as well: the report this exists for arrives
+  // long after the session started, and the navigation that caused it is gone
+  // by then. A handful of entries per session, so the stack read is affordable.
+  NAV_HISTORY.push(note)
+  if (NAV_HISTORY.length > NAV_HISTORY_LIMIT) NAV_HISTORY.shift()
   if (!GEOMETRY_TRACE_ENABLED) return
-  state.nav.push({ kind, from: navigationCaller() })
+  state.nav.push(note)
+}
+
+/** The navigations the reader's session actually performed, newest last. */
+const NAV_HISTORY: NavigationTraceNote[] = []
+const NAV_HISTORY_LIMIT = 5
+
+export type FollowReattachDetail = {
+  cause: string
+  /** scrollTop captured before the follow moved the view. */
+  from: number
+  /** Where the follow pinned it. */
+  to: number
+  maxScroll: number
+  prevMaxScroll: number
+  scrollHeight: number
+  prevScrollHeight: number
+  innerHeight: number
+  clampMin: number | undefined
+  clampMax: number | undefined
+}
+
+const FORENSICS_PATH = join(homedir(), '.dsh-tui', 'scroll-forensics.jsonl')
+const FORENSICS_LIMIT_BYTES = 128 * 1024
+let forensicsTruncated = false
+
+/**
+ * The reader asked to stay put (a wheel notch broke the follow, no navigation
+ * and no wheel came after) and the follow re-attached anyway, moving the view by
+ * `to - from` rows. That movement is indistinguishable from "my scroll drifted"
+ * at the terminal, and it cannot be reproduced on demand — so it writes itself
+ * down instead. Bounded file, never throws: rendering must survive forensics.
+ */
+export function recordFollowReattach(detail: FollowReattachDetail): void {
+  try {
+    mkdirSync(dirname(FORENSICS_PATH), { recursive: true })
+    if (forensicsTruncated) return
+    const size = statSync(FORENSICS_PATH, { throwIfNoEntry: false })?.size ?? 0
+    if (size > FORENSICS_LIMIT_BYTES) {
+      forensicsTruncated = true
+      return
+    }
+    appendFileSync(FORENSICS_PATH, JSON.stringify({
+      t: new Date().toISOString(),
+      pid: process.pid,
+      ...detail,
+      moved: detail.to - detail.from,
+      nav: NAV_HISTORY
+    }) + '\n')
+  } catch {
+    // Forensics never break rendering.
+  }
 }
 
 /** Paint begins: just tag the frame id — inter-frame notes belong to it. */
