@@ -84,7 +84,7 @@ export interface HostChannelProjectionPort {
 export interface HostChannelActionsPort {
   submit(text: string): void
   steer(text: string): void
-  cancel(): void
+  cancel(cause?: 'user' | 'maintenance'): void
   interruptAndDeliver(inputs: readonly (string | ComposerSubmission)[]): number
   clear(): void
   loadOlder(): number

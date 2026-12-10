@@ -5888,25 +5888,19 @@ export function Chat({
       // though Chat's global listener runs first. Only an unconsumed Esc
       // reaches the working-turn interrupt below.
       event.stopImmediatePropagation()
-    } else if (key.escape && channel.working && !helpOpen && !promptControllerRef.current?.vimActive()) {
-      // Esc interrupts a running turn. The decision itself lives in
-      // `interruptTurnFromEscape` because the composer can receive this same
-      // key (see its Esc ladder) and must reach the same answer.
-      // vim mode (either submode) yields: there Esc is a MODE key (INSERT→
-      // NORMAL, NORMAL = no-op/cancel pending d) and the prompt owns it;
-      // interrupting still works via Ctrl+C / Ctrl+Enter.
-      interruptTurnFromEscape(channel, { stuck: interruptWarnedRef.current })
-      event.stopImmediatePropagation()
     } else if (
       key.escape
       && !helpOpen
-      && !channel.working
-      && (channel.compaction?.cancellable === true || channel.manualCompactionStage?.cancellable === true)
       && !promptControllerRef.current?.vimActive()
+      // One decision for both layers: the ladder reads the agent's own phase
+      // (an adopted agent, work between turns) instead of the projected turn,
+      // and owns the compaction branch, so Chat keeps no second gate that can
+      // drift from the composer's.
+      // vim mode (either submode) yields: there Esc is a MODE key (INSERT→
+      // NORMAL, NORMAL = no-op/cancel pending d) and the prompt owns it;
+      // interrupting still works via Ctrl+C / Ctrl+Enter.
+      && interruptTurnFromEscape(channel, { stuck: interruptWarnedRef.current })
     ) {
-      // The whole manual cycle stops here: restruct-plan promises Esc in its
-      // stage row exactly like the summary does.
-      channel.cancelCompact()
       event.stopImmediatePropagation()
     } else if (
       key.escape

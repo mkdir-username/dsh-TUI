@@ -105,4 +105,39 @@ check('the cancel keeps the queue', cancelCalls[0]?.options?.keepInbox === true,
 check('the cancel marks the user stop', cancelCalls[0]?.options?.stop === true, JSON.stringify(cancelCalls[0]?.options))
 
 try { app.unmount() } catch { /* the renderer tears down on exit */ }
+
+// ── 2. an adopted live agent whose turn was never projected ──────────────
+// The reported bug: the agent is running (a live session picked up mid-turn,
+// or the gap between two turns) while no turn/start has reached the channel.
+// Reading the projection alone made the channel look idle, so Esc fell to the
+// rewind gesture and the session could not be stopped at all.
+const adoptedCalls = []
+const adoptedAgent = {
+  id: 'esc-stop-adopted',
+  status: 'running',
+  session: { id: 'esc-stop-adopted-session', seq: 0, events: [] },
+  ctx: stubAgentCtx,
+  followup() {},
+  steer() {},
+  cancel(cause, options) { adoptedCalls.push({ cause, options }) },
+  inbox: { remove: () => true },
+}
+const adoptedChannel = createChannel(ctx, adoptedAgent, { model: 'deepseek-chat', cwd: '/tmp', provider: 'deepseek', activity: false })
+check('adoption reports a running agent', adoptedChannel.status === 'running' && adoptedChannel.working === true, `${adoptedChannel.status}/${adoptedChannel.working}`)
+
+const adoptedStdin = new FakeStdin()
+const adoptedApp = await render(
+  React.createElement(AlternateScreen, null,
+    React.createElement(PageMargin, null,
+      React.createElement(Chat, { channel: adoptedChannel, questionStore: new QuestionStore(), onExit: () => {} }))),
+  { stdout: new FakeStdout(), stdin: adoptedStdin, stderr: new FakeStderr(), exitOnCtrlC: false, patchConsole: false },
+)
+await sleep(400)
+adoptedStdin.write('\x1b')
+await sleep(200)
+
+check('Esc stops an adopted live agent even without a projected turn', adoptedCalls.length === 1, JSON.stringify(adoptedCalls))
+check('the adopted stop keeps the queue and marks the user stop', adoptedCalls[0]?.options?.keepInbox === true && adoptedCalls[0]?.options?.stop === true, JSON.stringify(adoptedCalls[0]?.options))
+
+try { adoptedApp.unmount() } catch { /* the renderer tears down on exit */ }
 process.exit(failed === 0 ? 0 : 1)

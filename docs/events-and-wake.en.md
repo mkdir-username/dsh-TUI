@@ -129,12 +129,27 @@ Three deliveries can strand a notice, and each has an owner:
   notices out and re-appends them without a wake; the watchdog's silent-snapshot
   rule plus the core's `wakeRequested` replay cover the two halves of it.
 
+The queue itself has three levels, and the TUI must not confuse them:
+the channel's `pending` previews (retired by a claim or a discard), the dock
+(`docked`: held locally, never re-sent by itself), and the agent's inbox
+(`nextStep` claimed whole at the next step boundary, `nextTurn` one entry per
+turn). Which level a typed line lands on is a placement decision, and a
+placement the engine silently changes — a steer re-targeted to `nextTurn`
+because the phase was already aborting — reads to the user as a lost message.
+That is why the channel now refuses such a steer and parks the text in the dock
+with the reason, and why "is the agent busy" is read from the driver's live
+phase (`SessionPhase`) rather than from the painted turn: work between turns
+(`maintenance`) projects no turn at all.
+
 And one delivery is deliberately held: **the user's own stop**. `Esc` runs
 `cancel(..., { stop: true })`, the `dsh.user-stop` patch latches `userStop`
 (`~/.claude/dotfiles/dsh/bin/patch-dsh-user-stop.mjs`), and while the latch is
 armed nothing wakes the agent. That is the right instinct — the measured
 incident was a Stop-hook verdict that woke the agent 7 ms after the abort and
-cost a second `Esc`.
+cost a second `Esc`. Only a cancelled *turn* arms it: a stop aimed at
+maintenance work passes `{ keepInbox: true }` and no `stop`, so the next human
+message carries no "you cancelled your last turn" note about a turn that never
+existed.
 
 ### What was broken
 

@@ -39,13 +39,29 @@ interface Recorder {
   docks: number
   notes: { text: string; timeoutMs?: number }[]
 }
-function fakeChannel(state: { working: boolean; cancelPending: boolean; pending: { docked?: boolean }[]; dockReturns: number }): { channel: never; rec: Recorder } {
-  const rec: Recorder = { cancels: 0, docks: 0, notes: [] }
+interface FakeState {
+  working: boolean
+  cancelPending: boolean
+  pending: { docked?: boolean }[]
+  dockReturns: number
+  /** The live phase the backend reports; absent = infer from `working`. */
+  phase?: 'idle' | 'running' | 'aborting' | 'maintenance'
+  /** Session status as the channel holds it (a live agent can report
+   *  `running` while no turn has been projected yet). */
+  status?: string
+  compactionCancel?: 'manual' | 'background'
+}
+function fakeChannel(state: FakeState): { channel: never; rec: Recorder & { causes: (string | undefined)[]; compactCancels: number } } {
+  const rec = { cancels: 0, docks: 0, notes: [], causes: [], compactCancels: 0 } as Recorder & { causes: (string | undefined)[]; compactCancels: number }
   const channel = {
     working: state.working,
     cancelPending: state.cancelPending,
     pending: state.pending,
-    cancel() { rec.cancels += 1 },
+    ...(state.status === undefined ? {} : { status: state.status }),
+    ...(state.phase === undefined ? {} : { agentPhase: () => state.phase }),
+    ...(state.compactionCancel === undefined ? {} : { compactionCancel: state.compactionCancel }),
+    cancel(cause?: string) { rec.cancels += 1; rec.causes.push(cause) },
+    cancelCompact() { rec.compactCancels += 1 },
     interruptAndDock() { rec.docks += 1; return state.dockReturns },
     notify(text: string, options?: { timeoutMs?: number }) { rec.notes.push({ text, timeoutMs: options?.timeoutMs }) },
   }
@@ -83,6 +99,64 @@ check(
     && /restart/.test(stuckAbort.rec.notes[0]?.text ?? '')
     && stuckAbort.rec.notes[0]?.timeoutMs === 10_000,
   JSON.stringify(stuckAbort.rec.notes),
+)
+
+// ── 1b. liveness is the agent, not the projected turn ───────────────────
+// The reported bug: the agent is genuinely live (a running driver with no
+// turn projected yet, or a maintenance phase the event stream never shows)
+// while `working` reads false — Esc then fell through to the rewind ladder
+// and nothing could stop the session.
+const adopted = fakeChannel({ working: false, cancelPending: false, pending: [], dockReturns: 0, status: 'running' })
+check(
+  '1b a live agent with no projected turn still stops',
+  interruptTurnFromEscape(adopted.channel) === true && adopted.rec.cancels === 1 && adopted.rec.causes[0] === undefined,
+  JSON.stringify(adopted.rec),
+)
+
+const maintenance = fakeChannel({ working: false, cancelPending: false, pending: [], dockReturns: 0, phase: 'maintenance' })
+check(
+  '1b a maintenance phase stops without latching the user stop',
+  interruptTurnFromEscape(maintenance.channel) === true
+    && maintenance.rec.cancels === 1
+    && maintenance.rec.causes[0] === 'maintenance'
+    && maintenance.rec.docks === 0,
+  JSON.stringify(maintenance.rec),
+)
+
+const idlePhase = fakeChannel({ working: false, cancelPending: false, pending: [], dockReturns: 0, phase: 'idle' })
+check(
+  '1b a reported idle phase keeps the idle meanings',
+  interruptTurnFromEscape(idlePhase.channel) === false && idlePhase.rec.cancels === 0,
+  JSON.stringify(idlePhase.rec),
+)
+
+const staleAbort = fakeChannel({ working: false, cancelPending: true, pending: [], dockReturns: 0 })
+check(
+  '1b an abort in flight answers even after the projection went idle',
+  interruptTurnFromEscape(staleAbort.channel) === true && staleAbort.rec.cancels === 0
+    && /Interrupt requested/.test(staleAbort.rec.notes[0]?.text ?? ''),
+  JSON.stringify(staleAbort.rec),
+)
+
+const manualCycle = fakeChannel({ working: false, cancelPending: false, pending: [], dockReturns: 0, phase: 'maintenance', compactionCancel: 'manual' })
+check(
+  '1b the manual /compact cycle owns its own cancellation',
+  interruptTurnFromEscape(manualCycle.channel) === true && manualCycle.rec.compactCancels === 1 && manualCycle.rec.cancels === 0,
+  JSON.stringify(manualCycle.rec),
+)
+
+const autoUnderTurn = fakeChannel({ working: true, cancelPending: false, pending: [], dockReturns: 0, status: 'running', compactionCancel: 'background' })
+check(
+  '1b a background compaction under a live turn does not steal the stop',
+  interruptTurnFromEscape(autoUnderTurn.channel) === true && autoUnderTurn.rec.cancels === 1 && autoUnderTurn.rec.compactCancels === 0,
+  JSON.stringify(autoUnderTurn.rec),
+)
+
+const autoIdle = fakeChannel({ working: false, cancelPending: false, pending: [], dockReturns: 0, compactionCancel: 'background' })
+check(
+  '1b a background compaction alone is what Esc cancels',
+  interruptTurnFromEscape(autoIdle.channel) === true && autoIdle.rec.compactCancels === 1 && autoIdle.rec.cancels === 0,
+  JSON.stringify(autoIdle.rec),
 )
 
 // ── 2. the composer alone ───────────────────────────────────────────────

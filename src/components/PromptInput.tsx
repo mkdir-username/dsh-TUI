@@ -1998,20 +1998,27 @@ export function PromptInput({
       // channel releases the call once the message is in the inbox (the
       // background key's own seam), so the send is never queued behind a
       // command's runtime.
-      channel.steer(trimmed, images, { parkForeground: true })
+      // The notices wait for acceptance: a message that could not join the
+      // live phase is refused and parked with its reason, and announcing a
+      // steer first would contradict that in the same breath.
+      channel.steer(trimmed, images, {
+        parkForeground: true,
+        onAccepted: () => {
+          // While an abort is still converging the step boundary this steer
+          // waits for may be the very thing the wedged turn never reaches: do
+          // not promise an immediate next step then.
+          if (channel.cancelPending) {
+            channel.notify(t('input-steer-pending'), { color: 'warning', timeoutMs: 4000 })
+            return
+          }
+          channel.notify(t('input-interrupted-next'), { timeoutMs: 2500 })
+        },
+      })
     } catch (error) {
       reportSendFailure(error)
       return
     }
     clearDeliveredDraft()
-    // While an abort is still converging the step boundary this steer waits
-    // for may be the very thing the wedged turn never reaches: do not promise
-    // an immediate next step then.
-    if (channel.cancelPending) {
-      channel.notify(t('input-steer-pending'), { color: 'warning', timeoutMs: 4000 })
-      return
-    }
-    channel.notify(t('input-interrupted-next'), { timeoutMs: 2500 })
   }
 
   /**

@@ -337,9 +337,24 @@ Approvals and questions wait on the human and are never released.
 
 - Undelivered messages appear above the editor.
 - `Alt/Option+Up` retrieves the latest one.
+- A steer that cannot join the turn is refused out loud. While the turn is
+  stopping, or the agent is busy with maintenance work, the engine would move the
+  message to the next turn anyway; instead the text is held above the input with
+  the reason, so "steer" never quietly becomes "queue". A message still being
+  assembled (a plugin decision, an `@` file read) when you press `Esc` is held the
+  same way rather than waking the turn you just stopped.
+- "Busy" is the agent's own phase, not the painted turn: a running driver that
+  has not projected its first `turn.start` yet (a session picked up mid-turn, the
+  gap between two turns) and the work an agent does between turns (`maintenance`:
+  a `/compact` cycle, a host job) both count. While the agent is busy, `Enter`
+  steers and `Esc` stops — never the queue and never the rewind gesture.
 - Pressing `Esc` while the model works interrupts the turn and holds the queued
   messages above the input instead of re-sending them; the hint row reads
   `↑ Edit · Ctrl+Enter steer · Esc interrupts and holds the queue`. DSH and Claude behave the same.
+  A `/compact` cycle is cancelled by the same key (the cycle owns its input hold),
+  and work between turns is aborted without keeping the queue away or arming the
+  user stop — no turn was cancelled, so the next message carries no "you stopped
+  your last turn" note.
   After the interrupt nothing continues on its own: a Stop hook's verdict, a finished
   background job, a goal round or a subagent settlement stays queued until your next
   message — background jobs keep running, only their wake is held.

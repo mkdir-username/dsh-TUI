@@ -38,6 +38,9 @@ export const CHANNEL_UI_EFFECTS = Object.freeze({
   // acquired, no cache warmed, no notice published (see
   // dsh-adapter/channel/capabilities.ts).
   'capabilities': 'read-only',
+  // A live read of the driver's phase (no service acquired, no notice): the
+  // projection cannot show work between turns (see ChannelUi.agentPhase).
+  'agentPhase': 'read-only',
   'runExternalCommand': 'mutate',
   'runExternalCommandOutcome': 'mutate',
   'openPluginScene': 'mutate',

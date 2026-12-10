@@ -54,6 +54,8 @@ export interface UserTextOrigin {
    *  `consumeAttachedContexts`): the same one-shot rule as the selection, and
    *  the reason a chip can never ride along with a second submission. */
   readonly attachedContexts: readonly AttachedContext[]
+  /** The user-cancel count at enqueue (see the `cancelSeq` parameter). */
+  readonly cancelSeq: number
 }
 
 /** Input FIFO, staged attachments and decision notice timers share one lifetime. */
@@ -79,6 +81,11 @@ export function createInputDelivery(
   * simply carries no contexts.
   */
  consumeAttachedContexts?: () => readonly AttachedContext[],
+ /** Monotonic count of user cancels (see `InputConvergence.cancelSeq`): a
+  *  delivery compares it against the value it captured at enqueue, so a line
+  *  still being assembled when the user stops is parked instead of waking the
+  *  turn they just stopped. */
+ cancelSeq?: () => number,
 ) {
   /**
    * `@` file mentions (issue #15): expansion reads files asynchronously, so
@@ -169,6 +176,7 @@ export function createInputDelivery(
     ...(local === undefined ? {} : { localImages: local }),
     stagedImages: composer.snapshot(),
     selection: selection(),
+    cancelSeq: cancelSeq?.() ?? 0,
     // Consumed (not merely read): the snapshot and the clear are one step, so
     // the chips leave with the submission that owns them and a second,
     // faster-typed message can never re-attach the same context.
@@ -235,6 +243,16 @@ export function createInputDelivery(
     // preview back; otherwise the backend's pending changes retire it once
     // the message is claimed or discarded.
     trackPending({ id: message.id, text, images, contexts: origin.attachedContexts }, placement)
+    // The user stopped the agent while this line was still being assembled (a
+    // `tui/input` decision, an `@` read): delivering now would wake the very
+    // turn they stopped. Park the text as a held dock row instead — it stays,
+    // and nothing re-delivers it by itself.
+    if (cancelSeq !== undefined && cancelSeq() !== origin.cancelSeq) {
+      if (attach !== undefined) attachedByMessageId.delete(message.id)
+      untrackPending(message.id, true)
+      notify(t('input-parked-after-stop'), { color: 'warning', timeoutMs: 6000 })
+      return
+    }
     try {
       // The message id IS the clientMessageId every ledger above keys on; the
       // DSH session delivers this exact message (steer/followup).

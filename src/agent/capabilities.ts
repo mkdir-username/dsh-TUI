@@ -8,7 +8,7 @@
  * each backend augments its own marker from inside its directory, and only
  * that directory may read it (enforced by `verify:boundary`).
  */
-import type { WorkingActivityView } from '../adapter/ports/channel-view.js'
+import type { SessionPhase, WorkingActivityView } from '../adapter/ports/channel-view.js'
 import type { AgentEvent, CommandInfo, PermissionRequestView } from './events.js'
 import type { AgentSessionRef } from './refs.js'
 
@@ -169,6 +169,14 @@ export interface SessionAuthView {
 /** Every optional capability of one live session. */
 export interface SessionCapabilities {
   readonly pendingRetraction?: { remove(clientMessageId: string): boolean }
+  /**
+   * The driver's live phase, when the backend can report one. It is read, not
+   * projected: work between turns (a compaction cycle, a host job) projects no
+   * turn at all, so events alone would read as idle while the agent is busy.
+   * Absent means the backend cannot tell and callers infer liveness from the
+   * projected turn.
+   */
+  readonly phase?: { current(): SessionPhase | undefined }
   readonly permissions?: {
     respond(requestId: string, decision: PermissionDecision): void
     pending(): readonly PermissionRequestView[]

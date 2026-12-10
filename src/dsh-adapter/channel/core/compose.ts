@@ -316,16 +316,17 @@ export function createCoreChannel(
     // Read late: the session controls are built after the files.
     mcpServers: () => controls.mcpServers(),
   })
+  /** Monotonic token: only the latest `interruptAndDeliver` re-queues, so a
+   *  second interrupt while the abort settles cannot double-deliver. */
+  const inputConvergence: InputConvergence = { interruptSeq: 0, cancelSeq: 0, cancelInFlight: false, cancelCause: undefined }
   const inputDelivery = createInputDelivery(ctx, owner, binding, () => state,
     (...args) => notify(...args), trackPending, untrackPending, composer,
     () => currentSelection, (messageId, info) => selectionAttachments.remember(messageId, info),
-    files.fallbackFs, localImages, () => contextRegistry.consume())
+    files.fallbackFs, localImages, () => contextRegistry.consume(),
+    () => inputConvergence.cancelSeq)
   const { dispatchUserText, withDecisionPending } = inputDelivery
   const startupInputs: ComposerSubmission[] = []
   owner.own(() => { startupInputs.length = 0 })
-  /** Monotonic token: only the latest `interruptAndDeliver` re-queues, so a
-   *  second interrupt while the abort settles cannot double-deliver. */
-  const inputConvergence: InputConvergence = { interruptSeq: 0, cancelInFlight: false, cancelCause: undefined }
   /**
    * Monotonic counter for parent-mediated message intents. The intentId
    * names the local submission only. It is never a durable message id, and
@@ -456,6 +457,10 @@ export function createCoreChannel(
     subscribe: emitter.subscribe,
     emit: emitter.emit,
     emitStream: emitter.emitStream,
+    // Read through on every use: the bound session changes on adoption, and
+    // the phase is live state (a maintenance phase projects no event at all,
+    // so a copied value would go stale the moment the agent entered it).
+    agentPhase: () => binding.session.capabilities.phase?.current(),
     ...createSettingsHosts(ctx, owner.assertActive),
     ...createPreferences(() => state),
     /** Mount-owned settings namespace: the section registers under it, so this

@@ -546,11 +546,13 @@ export function attachDshExtensions(
   }
   replaySessionSeed(initialNative.rawHistory())
   projector.settleStreaming()
-  // Attached to an idle agent: any replayed turn/start belongs to a previous
-  // session run, so the spinner must not come up on boot.
-  state.working = false
+  // A replayed turn/start belongs to a previous session run, so the spinner
+  // must not come up on boot — unless the agent is running right now: an
+  // adopted live session is busy before its first turn is projected, and
+  // reading it as idle is what turned Enter into a queue and Esc into rewind.
+  state.status = binding.agent.status === 'running' ? 'running' : 'idle'
+  state.working = state.status === 'running'
   state.cancelPending = false
-  state.status = binding.agent.status
   state.emit()
 
   // Track all existing and newly published agent scopes, not only the screen's

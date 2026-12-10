@@ -15,6 +15,7 @@ import { createUserMessage, MessageId, type ContentBlock, type UserMessage } fro
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import type { AgentEvent, AgentEventMeta, PendingItem } from '../../agent/events.js'
 import type { AgentInput, AgentSession, AgentSessionStatus, CancelCause, SubmitPlacement } from '../../agent/session.js'
+import type { SessionPhase } from '../../adapter/ports/channel-view.js'
 import { t } from '../../i18n.js'
 import { isTokenDelta, tokenDeltaChars } from '../channel/usage.js'
 import type { ToolsRegistryLike } from '../channel/types.js'
@@ -86,11 +87,38 @@ declare module '@deepseek-ai/dsh-agent' {
  * user's own gestures (`user`, `interrupt`): the Esc ladder promises that after
  * it nothing continues on its own. A session switch or a rewind is the app's
  * decision, not the user's stop, and must not latch the agent.
+ *
+ * `maintenance` is neither: it aborts work between turns (a compaction cycle,
+ * a host job) where no turn was cancelled, so it keeps the queue and must not
+ * arm the user stop — the next human turn would otherwise carry a "you
+ * cancelled your last turn" note about a turn that never existed.
  */
 export function cancelOptionsFor(cause: CancelCause): { readonly keepInbox?: boolean; readonly stop?: boolean } | undefined {
   if (cause === 'user') return { keepInbox: true, stop: true }
   if (cause === 'interrupt') return { stop: true }
+  if (cause === 'maintenance') return { keepInbox: true }
   return undefined
+}
+
+/**
+ * The driver's live phase, read off the agent object. `phase` is not part of
+ * the public `Agent` contract, so this is a defensive read: an unknown shape
+ * (a host proxy, a test double) yields `undefined` and the caller falls back to
+ * the projected turn. A running phase whose abort has already fired reports
+ * `aborting`: its turn is on the way out and a steer cannot join it.
+ */
+export function dshPhaseOf(agent: Agent, disposed = false): SessionPhase | undefined {
+  if (disposed) return 'idle'
+  const phase = (agent as {
+    readonly phase?: {
+      readonly kind?: unknown
+      readonly abort?: { readonly signal?: { readonly aborted?: unknown } }
+    }
+  }).phase
+  if (phase === undefined || typeof phase.kind !== 'string') return undefined
+  if (phase.kind === 'maintenance') return 'maintenance'
+  if (phase.kind !== 'running') return phase.kind === 'idle' ? 'idle' : undefined
+  return phase.abort?.signal?.aborted === true ? 'aborting' : 'running'
 }
 
 /**
@@ -220,6 +248,12 @@ export function createDshSession(ctx: Context, target: DshSessionTarget, options
           return removed
         },
       },
+      // Live, not projected: a maintenance phase (a compaction cycle, a host
+      // job) opens no turn, so only a read of the driver's own phase can tell
+      // the channel that the agent is busy. A host that shapes its agent as a
+      // proxy (or a test double) exposes no `phase`: report `undefined` and
+      // let the channel fall back to the projection instead of guessing.
+      phase: { current: () => dshPhaseOf(agent, disposed) },
       native: { dsh: native },
     },
     // A throwaway translator: `history()` is a read, so it must neither reset
@@ -357,11 +391,29 @@ export function createDshSession(ctx: Context, target: DshSessionTarget, options
       // instead of queuing a preview nothing will ever retire.
       if (disposed) return Promise.resolve({ accepted: false, reason: t('input-session-disposed') })
       const message = messageFor(input)
-      const queued = placement === 'steer' ? 'steer' : 'followup'
+      // A steer joins a live turn. The engine's `send()` silently re-targets it
+      // to `next-turn` when the running phase is already aborting — the message
+      // then waits for a turn the user believes it joined, and only the caller
+      // can say so. Refuse instead (the channel parks the text in the dock with
+      // the reason, #1651); a turn that merely ended a moment ago is not a
+      // refusal case — it becomes the next turn, which is what the user meant.
+      let placementOf = placement
+      if (placement === 'steer') {
+        const phase = dshPhaseOf(agent, disposed)
+        if (phase === 'aborting' || phase === 'maintenance') {
+          return Promise.resolve({
+            accepted: false,
+            dropped: true,
+            reason: t(phase === 'maintenance' ? 'input-steer-maintenance' : 'input-steer-aborting'),
+          })
+        }
+        if (phase === 'idle') placementOf = 'followup'
+      }
+      const queued = placementOf === 'steer' ? 'steer' : 'followup'
       pending.set(message.id, { id: message.id, text: input.text, placement: queued })
       try {
-        if (placement === 'now') dropOwn(() => agent.cancel({ kind: 'user' }))
-        if (placement === 'steer') agent.steer(message)
+        if (placementOf === 'now') dropOwn(() => agent.cancel({ kind: 'user' }))
+        if (placementOf === 'steer') agent.steer(message)
         else agent.followup(message)
       } catch (error) {
         pending.delete(message.id)

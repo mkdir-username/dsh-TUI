@@ -81,10 +81,14 @@ export function createSessionBatchRouter(deps: {
   taskCompletion?: ReturnType<typeof createTaskCompletion>
 }) {
   const reconcileRetiredProjection = (status: 'idle' | 'disposed'): void => {
-    if (!deps.state.working) return
-    deps.warn(`dsh-tui: agent became ${status} while the channel still projected an open turn; releasing volatile UI gates`)
+    // An abort whose turn will never retire — a maintenance abort, a host that
+    // went away mid-teardown — must not leave the channel answering every Esc
+    // with "interrupt pending". The agent reports idle, so nothing is in
+    // flight by definition; the open-turn cleanup below stays guarded.
     deps.inputConvergence.cancelInFlight = false
     deps.state.cancelPending = false
+    if (!deps.state.working) return
+    deps.warn(`dsh-tui: agent became ${status} while the channel still projected an open turn; releasing volatile UI gates`)
     deps.state.working = false
     deps.state.activeToolCount = 0
     deps.projector.settleStreaming()
@@ -125,7 +129,16 @@ export function createSessionBatchRouter(deps: {
     }
     // The channel's status is idle/running only; a parked prompt is mid-turn.
     deps.state.status = status === 'idle' ? 'idle' : 'running'
-    if (status === 'idle') reconcileRetiredProjection('idle')
+    if (status === 'idle') {
+      reconcileRetiredProjection('idle')
+    } else {
+      // `running` is the driver's own word and outranks a projection that has
+      // not caught up: an adopted agent reports it before its first turn and
+      // the gap between two turns reports it after the previous one closed.
+      // Reading the projection alone made both of those look idle, which sent
+      // the next message to the queue instead of into the running turn.
+      deps.state.working = true
+    }
     deps.state.emit()
   }
   /**
@@ -362,7 +375,10 @@ export function createBindingFeed(ctx: { readonly logger: ChannelHostLogger }, d
     if (events.length === 0) return
     projector.apply(events, { replay: true })
     projector.settleStreaming()
-    state.working = false
+    // The history is settled, the agent need not be: an adopted live session
+    // reports `running` while its last open turn was never closed in the log,
+    // and forcing `working` off there is what made Enter queue and Esc rewind.
+    state.working = state.status === 'running'
     state.cancelPending = false
   }
 
@@ -408,6 +424,9 @@ export function createBindingFeed(ctx: { readonly logger: ChannelHostLogger }, d
       replay: paintHistory,
       seed(capture, current, replayed) {
         state.status = statusOf(capture.session)
+        // A live driver is live before its first turn is projected: adopting
+        // one must not start the channel in its idle shape.
+        if (!replayed && state.status === 'running') state.working = true
         if (!replayed) replayHistory(capture, current)
         controls.seed(capture.session, current)
       },

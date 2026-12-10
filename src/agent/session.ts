@@ -41,7 +41,7 @@ export type AgentSessionStatus = 'starting' | 'idle' | 'running' | 'requires-act
  * a dock and re-delivers nothing until the user asks (as Claude Code does);
  * `switch`/`dispose` leave the session.
  */
-export type CancelCause = 'user' | 'interrupt' | 'switch' | 'dispose'
+export type CancelCause = 'user' | 'interrupt' | 'switch' | 'dispose' | 'maintenance'
 
 /** How definite a cancel receipt's `stillQueued` list is. The channel's
  * dock only allows edit/resend once the backend's copies are gone, so only

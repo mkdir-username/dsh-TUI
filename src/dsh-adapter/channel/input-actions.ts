@@ -9,6 +9,10 @@ import type { AttachedContext, ChannelState, ComposerImageRef, ComposerSubmissio
 export interface InputConvergence {
   cancelInFlight: boolean
   interruptSeq: number
+  /** Monotonic count of cancels the user asked for. A delivery still being
+   *  assembled (a plugin decision, an `@` read) compares it against the value
+   *  it captured and parks itself instead of waking the turn just stopped. */
+  cancelSeq: number
   /** Cause of the abort currently converging, written by whoever fires the
    *  cancel and read to decide whether a queued-input drop is still needed
    *  (a 'user' cancel kept the backend queue; an 'interrupt' drops it). */
@@ -100,7 +104,11 @@ export function createInputActions(
       const park = options?.parkForeground === true
         ? (): void => { parkForegroundWait(getState()) }
         : undefined
-      dispatchUserText(trimmed, 'steer', images, undefined, undefined, park)
+      const accepted = options?.onAccepted
+      const onAccepted = park === undefined && accepted === undefined
+        ? undefined
+        : (): void => { park?.(); accepted?.() }
+      dispatchUserText(trimmed, 'steer', images, undefined, undefined, onAccepted)
     },
 
     /** Pull a pending message back out of the inbox (Alt+Up): it returns to
@@ -134,7 +142,7 @@ export function createInputActions(
       return true
     },
 
-    cancel() {
+    cancel(cause: 'user' | 'maintenance' = 'user') {
       owner.assertActive()
       const state = getState()
       const session = getSession()
@@ -144,14 +152,23 @@ export function createInputActions(
       // until the aborted turn has produced its terminal event. `cancelPending`
       // mirrors that window for the UI, where a repeated press force-exits.
       if (input.cancelInFlight) return
-      input.cancelInFlight = true
+      // Work between turns (`maintenance`: a compaction cycle, a host job) has
+      // no turn to retire, so a `cancelPending` window would never close. Ask
+      // the session to drop it and report the press instead of latching.
+      const live = session.capabilities.phase?.current()
+      const maintenance = cause === 'maintenance' || live === 'maintenance'
+      input.cancelSeq += 1
+      input.cancelInFlight = !maintenance
       input.cancelCause = 'user'
-      state.cancelPending = true
+      state.cancelPending = !maintenance
       // Publish the window: the UI needs to show that the interrupt was
       // received (and its watchdog needs the state change) even when the
       // abort never converges and no backend event follows.
       state.emit()
-      void session.cancel('user')
+      void session.cancel(cause)
+      if (maintenance) {
+        state.notify(t('interrupt-maintenance'), { timeoutMs: 4000 })
+      }
     },
 
     /** Esc with queued input while a turn runs (Claude Code parity: "Press
@@ -197,6 +214,7 @@ export function createInputActions(
       // parked previews would double with the backend's own next-turn run.
       // An 'interrupt' abort whose receipt already settled is no longer
       // dropping anything: the new rows need their own request.
+      input.cancelSeq += 1
       input.cancelInFlight = true
       input.cancelCause = 'interrupt'
       input.interruptReceiptPending = true
@@ -412,6 +430,7 @@ export function createInputActions(
         input.cancelCause = 'interrupt'
         void session.cancel('interrupt')
       }
+      input.cancelSeq += 1
       state.cancelPending = true
       const token = ++input.interruptSeq
       const deliver = (): void => {

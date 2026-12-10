@@ -781,7 +781,19 @@ export interface PendingMessage {
  *  behind a command that may run for minutes. */
 export interface SteerOptions {
   readonly parkForeground?: boolean
+  /** Called once the backend accepted the message. A steer that cannot join
+   *  the live phase is refused instead, and its text is parked with the
+   *  reason, so a success notice must never be raised before this point. */
+  readonly onAccepted?: () => void
 }
+
+/**
+ * The live phase of a backend's driver, when it can report one.
+ * `maintenance` is work the agent runs between turns (a compaction cycle, a
+ * host job): no turn is projected while it runs, so a projection of
+ * turn/start + turn/end cannot represent it and only a live read can.
+ */
+export type SessionPhase = 'idle' | 'running' | 'aborting' | 'maintenance'
 
 /**
  * Subagent row: displays a subagent's lifecycle (started → running → completed/failed).

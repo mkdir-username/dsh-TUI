@@ -1,5 +1,5 @@
 /** Host-owned in-process Channel contract. No runtime or upstream imports. */
-import type { ChatRow, AgentStatus, TokenUsage, TurnUsageSummary, TurnOutcome, SessionCostByModel, SubagentCostEntry, NotificationItem, ChannelGoal, TodoPanelItem, LoadedContext, PendingMessage, ChannelSceneMetadata, SubagentState, SubagentControl, BackgroundJobState, JobControl, StagedImageInput, StagedImageHandle, ComposerImageRef, ComposerSubmission, SteerOptions, ExternalCommandOutcome, TranscriptImage, ResumeResult, EffortOption, PermissionPresetSnapshot, PresetOption, LlmModelInfo, LlmProviderInfo, SkillInfo, CredentialStatus, AgentViewRow, AgentViewDispatchResult, BackgroundResult, RawTrajEvent, TrajectoryLane, TrajectorySource, ChannelSelection, AttachedContext, CompactionStatus, ManualCompactionStage, ContextOccupancy, ContextBreakdown, TeamView, ChannelCapabilities, ChannelCostReport, ChannelRateLimit, ChannelSessionRef, BackendModeOption, BackendChannelOption, BackendChannelInput } from './channel-view.js'
+import type { ChatRow, AgentStatus, TokenUsage, TurnUsageSummary, TurnOutcome, SessionCostByModel, SubagentCostEntry, NotificationItem, ChannelGoal, TodoPanelItem, LoadedContext, PendingMessage, ChannelSceneMetadata, SubagentState, SubagentControl, BackgroundJobState, JobControl, StagedImageInput, StagedImageHandle, ComposerImageRef, ComposerSubmission, SteerOptions, ExternalCommandOutcome, TranscriptImage, ResumeResult, EffortOption, PermissionPresetSnapshot, PresetOption, LlmModelInfo, LlmProviderInfo, SkillInfo, CredentialStatus, AgentViewRow, AgentViewDispatchResult, BackgroundResult, RawTrajEvent, TrajectoryLane, TrajectorySource, ChannelSelection, AttachedContext, CompactionStatus, ManualCompactionStage, ContextOccupancy, ContextBreakdown, TeamView, ChannelCapabilities, ChannelCostReport, ChannelRateLimit, ChannelSessionRef, BackendModeOption, BackendChannelOption, BackendChannelInput, SessionPhase } from './channel-view.js'
 import type { SpinnerMode, ToolBackground, ScrollGutterMode, PageMarginSetting, StatusBarConfig, SessionModeSpec, SplashFontSetting, JobGroupFoldMode, BrandSetting } from './channel-display.js'
 import type { LocalCommand, CommandCompletion, BalanceResult, FileCandidate, RecapOutcome } from './channel-catalog.js'
 import type { AgentCapabilities } from './channel-capabilities.js'
@@ -147,8 +147,20 @@ export interface ChannelUi {
   readonly workingDirectory: string | undefined
   /** Current git branch, when the cwd is inside a git worktree. */
   readonly gitBranch: string | undefined
-  /** True between turn/start and turn/end — drives the working spinner. */
+  /** True while the agent is running a turn: between turn/start and turn/end,
+   *  and also while the session reports `running` before the first turn is
+   *  projected (an adopted agent, the gap between two turns). Drives the
+   *  working spinner AND the composer's steer/queue and Esc/stop decisions,
+   *  so it must reflect the agent, not the projection alone. Work between
+   *  turns (a compaction cycle, a host job) has no turn to project — see
+   *  {@link agentPhase}. */
   readonly working: boolean
+  /** The driver's own phase, when the backend reports one (DSH does; see the
+   *  session `phase` capability). A turn never projects while the agent is in
+   *  `maintenance`, so this live read is the only way to know that a non-turn
+   *  phase is running. `undefined` = the backend cannot tell and callers fall
+   *  back to `working`/`status`. */
+  agentPhase(): SessionPhase | undefined
   /** In-flight compaction of this session's history, or undefined when none
    *  is running (see {@link CompactionStatus}). Required-and-undefined rather
    *  than optional: the effect inventory maps over `keyof ChannelUi`, and an
@@ -514,8 +526,10 @@ export interface ChannelUi {
   removePending(id: string): boolean
   /** Abort the in-flight turn (`Ctrl+C` while working). While `cancelPending`
    *  stays true the abort has not converged; Chat force-exits on the next
-   *  Ctrl+C press in that window. */
-  cancel(): void
+   *  Ctrl+C press in that window. `maintenance` aborts the work the agent runs
+   *  between turns (a host job, a compaction cycle): it keeps the queue and
+   *  never latches the user stop, because no turn was cancelled. */
+  cancel(cause?: 'user' | 'maintenance'): void
   /** Abort the in-flight turn and process `texts` right away (Ctrl+Enter
    *  with queued input): each text is re-queued as a followup once the abort
    *  settles, so the new turn starts immediately. Returns the count queued. */
