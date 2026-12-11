@@ -18,7 +18,7 @@
 {
   "feedVersion": 1,
   "entries": [
-    { "name": "@mkdir-username/dsh-tui", "scope": "@mkdir-username", "version": "0.21.0" }
+    { "name": "@mkdir-username/dsh-tui", "scope": "@mkdir-username", "version": "0.21.1" }
   ]
 }
 ```
