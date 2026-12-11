@@ -227,11 +227,17 @@ check('真实高度收缩已落帧', await settled(() =>
 // of the ScrollBox tree is cached and the app would otherwise stay idle.
 channel.rows.at(-1)!.text += '!'
 bump()
-check('同宽真实收缩会收敛到可达底部', await settled(() => {
+const converged = await settled(() => {
   const frame = lastFrame()
   return frame !== undefined && frame.scrollHeight < heightBeforeRemoval &&
     frame.scrollTop <= frame.maxScroll && frame.sticky &&
     viewportLines(term).some(line => line.includes('SETTLED TAIL'))
+})
+check('同宽真实收缩会收敛到可达底部', converged, JSON.stringify({
+  scrollHeight: lastFrame()?.scrollHeight, before: heightBeforeRemoval,
+  scrollTop: lastFrame()?.scrollTop, maxScroll: lastFrame()?.maxScroll,
+  sticky: lastFrame()?.sticky,
+  tail: viewportLines(term).some(line => line.includes('SETTLED TAIL')),
 }))
 console.log('\nRendered screen:\n' + viewportLines(term).join('\n'))
 
