@@ -319,7 +319,10 @@ function assertSplitFrame(name: string, frame: Frame, geo: { chat: number; panel
   check('en: focused hint says Esc chat', frame.lines()[ROWS - 1].includes('Esc chat'), JSON.stringify(frame.lines()[ROWS - 1]))
   await frame.app.unmount()
   const frame2 = await mountSplit(120, false)
-  check('en: unfocused hint names the Ctrl+B key', frame2.lines()[ROWS - 1].includes('Ctrl+B focus panel'), JSON.stringify(frame2.lines()[ROWS - 1]))
+  // The hint is spelled from the keymap (macOS alias included), so the
+  // expectation follows a remap instead of pinning one platform's literal.
+  const panelHint = t('panel-hint-unfocused', { key: comboDisplay(primaryComboString('sidePanel')) })
+  check('en: unfocused hint names the side-panel combo from the keymap', frame2.lines()[ROWS - 1].includes(panelHint), JSON.stringify(frame2.lines()[ROWS - 1]))
   await frame2.app.unmount()
   setLang('zh')
 }
