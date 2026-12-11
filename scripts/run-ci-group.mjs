@@ -724,6 +724,10 @@ const GROUPS = {
     ["verify-transcript-delta-cost", ['node', '--import', 'tsx/esm', 'scripts/verify-transcript-delta-cost.tsx']],
     // rail 之后的空闲：burst 结束必须 0 帧、CPU ≤5%（冻结会话的症状）
     ["verify-idle-quiescence", ['node', '--import', 'tsx/esm', 'scripts/verify-idle-quiescence.tsx']],
+    // Frame cost across transcript sizes: the same delta frame at 3000 and at
+    // 12000 rows. The budget (and the near-flat target) sits in the gate's own
+    // baseline beside it, so a per-row cost term cannot slip back.
+    ["verify-frame-cost", ['node', 'scripts/verify-frame-cost.mjs']],
 // 会话标题回归：选择器标题宽容读取（带未标记第三方事件的日志
 // 不能让标题退化成目录名），/rename 的最后一条 session/title 优先。
     ["verify-session-titles", ['node', 'scripts/verify-session-titles.mjs']],
