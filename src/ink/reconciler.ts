@@ -268,7 +268,10 @@ const reconciler = createReconciler<
 >({
   getRootHostContext: () => ({ isInsideText: false }),
   prepareForCommit: () => {
+    // Every commit starts here, so the measured duration needs no caller help;
+    // `markCommitStart` only backdates the start for the scrollbar mutation.
     if (COMMIT_LOG) _prepareAt = performance.now()
+    _commitStart = performance.now()
     return null
   },
   preparePortalMount: () => null,
