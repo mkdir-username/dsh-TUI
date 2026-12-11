@@ -185,6 +185,7 @@ async function once(rep) {
   const crashedEarly = exit !== undefined
 
   let toExit = 0
+  let silentTailMs = 0
   if (!crashedEarly) {
     child.write('/quit')
     await sleep(300)
@@ -192,6 +193,9 @@ async function once(rep) {
     const exitDeadline = performance.now() + 30_000
     while (performance.now() < exitDeadline && exit === undefined) await sleep(25)
     toExit = performance.now() - startedAt
+    // How much of the shutdown was spent with no terminal output at all: a long
+    // silent tail means the process waits on something instead of working.
+    silentTailMs = performance.now() - lastByte
     if (exit === undefined) { child.kill(); await sleep(300) }
     if (exit === undefined) child.kill('SIGKILL')
   }
@@ -206,6 +210,7 @@ async function once(rep) {
     exitCode: exit?.exitCode ?? null,
     logBytes,
     logUnchanged: logBytes === readFileSync(target.log).length,
+    silentTailMs: Math.round(silentTailMs),
   }
   if (!keep) rmSync(root, { recursive: true, force: true })
   else console.log(`kept HOME at ${root}`)
