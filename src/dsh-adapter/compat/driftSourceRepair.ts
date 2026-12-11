@@ -10,7 +10,7 @@
  * first thrower, and never rewrite under an active writer.
  * @module
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -20,6 +20,13 @@ import { findSessionLogFileAnyEncoding, zstdFrames } from './sessionLog.js'
 
 const BACKUP_SUFFIX = '.bak-drift-repair'
 const ZSTD_MAGIC = 0xfd2fb528
+
+/** Logs already found clean in this process, keyed by path + bytes + mtime. */
+const cleanLogs = new Set<string>()
+
+/** Non-empty physical lines of one zstd frame. */
+const frameLines = (frame: Buffer): string[] =>
+  zstdDecompressSync(frame).toString('utf8').split('\n').filter(line => line.length > 0)
 
 export interface DriftHealResult {
   readonly repaired: number
@@ -114,8 +121,7 @@ async function lockGuard(dir: string): Promise<Guard> {
 }
 
 /** Source-less drift notices in one log, as {seq, index} per inserted slot. */
-export function scanDriftSourcesInLog(log: string): { seq: number; index: number }[] {
-  const found: { seq: number; index: number }[] = []
+export function scanDriftSourcesInLog(log: string): { seq: number; index: number }[] {  const found: { seq: number; index: number }[] = []
   let parts: { frames: Buffer[]; plaintext?: string[] }
   try { parts = physicalLines(readFileSync(log)) } catch { return found }
   const lineSets = parts.plaintext !== undefined
@@ -143,9 +149,25 @@ export async function repairDriftSourcesInLog(log: string): Promise<DriftHealRes
   const guard = await lockGuard(dirname(log))
   if (!guard.held) return { repaired: 0, skipped: guard.reason }
   try {
-    const buf = readFileSync(log)
+    let buf: Buffer
+    try { buf = readFileSync(log) } catch { return { repaired: 0, skipped: 'absent' } }
+    // Same bytes as a previous clean pass cannot have grown a drift row, so a
+    // second call in one process repeats no decode: resume reaches the healer
+    // through three doors and only the first has anything to do.
+    const memoKey = `${log}:${buf.length}:${statSync(log).mtimeMs}`
+    if (cleanLogs.has(memoKey)) return { repaired: 0, skipped: 'unchanged' }
     let parts: { frames: Buffer[]; plaintext?: string[] }
     try { parts = physicalLines(buf) } catch { return { repaired: 0, skipped: 'undecodable' }
+    }
+    // Scan before rewriting: recompressing every frame and only then asking
+    // `repaired === 0` cost 713 ms of zstd on a healthy 50k-frame log, all of
+    // it discarded. The scan keeps the decode, drops the encode.
+    const pending = parts.plaintext !== undefined
+      ? rewriteLines(parts.plaintext).repaired
+      : parts.frames.reduce((n, frame) => n + rewriteLines(frameLines(frame)).repaired, 0)
+    if (pending === 0) {
+      cleanLogs.add(memoKey)
+      return { repaired: 0, skipped: 'clean' }
     }
     let repaired = 0
     const chunks: Buffer[] = []
