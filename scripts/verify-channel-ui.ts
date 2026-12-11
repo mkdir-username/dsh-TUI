@@ -826,6 +826,23 @@ for (const method of ['writeProfile', 'mutateProfile', 'removeProfile'] as const
   assert.notEqual(projected.list, source.list, 'arrays stay detached')
 }
 
+// A container that holds an executable leaf must stay marked executable: the
+// outer mount reuses inert data as-is, so a wrong mark would let a retained
+// callback escape its lifetime fence (the call below would never report).
+{
+  let outerCalls = 0
+  const inner = createChannelReadView(() => {})
+  const outer = createChannelReadView(() => { outerCalls += 1 })
+  const source = {
+    nested: { deep: { act: (n: number) => n * 2 } },
+    list: [{ act: (n: number) => n + 1 }],
+  }
+  const projectedOuter = outer(inner(source, 1), 1)
+  assert.equal(projectedOuter.nested.deep.act(2), 4, 'nested callable still callable through two mounts')
+  assert.equal(projectedOuter.list[0]?.act(2), 3, 'array element callable still callable through two mounts')
+  assert.equal(outerCalls, 2, 'the outer mount fences every retained callback')
+}
+
 // The same preservation holds on the production mount path: rows keep working
 // image facades so thumbnails can decode.
 {

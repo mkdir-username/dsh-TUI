@@ -24,10 +24,16 @@ function isTranscriptRow(value: object): boolean {
 
 type CopyEntry = { readonly value: object; readonly version: number; readonly dirtyRevision: number }
 
+/** A projected child that carries an executable leaf, as the mark records it. */
+function isExecutableLeaf(child: unknown): boolean {
+  return child !== null && (typeof child === 'object' || typeof child === 'function')
+    && projectedValues.get(child as object) === true
+}
+
 export function createChannelReadView(check: (mutation: boolean) => void) {
   let version = -1
   let copies = new WeakMap<object, CopyEntry>()
-  function copy<T>(value: T, key = '', receiver?: object): T {
+  function copy<T>(value: T, key: string | number = '', receiver?: object): T {
     if (typeof value === 'function') {
       const prior = copies.get(value)
       if (prior?.version === version) return prior.value as T
@@ -106,16 +112,27 @@ export function createChannelReadView(check: (mutation: boolean) => void) {
     }
     const result = Array.isArray(value) ? [] : Object.create(null)
     copies.set(value, { value: result, version, dirtyRevision })
+    // The executable mark is accumulated while the children are copied: a
+    // per-frame `Object.values(result).some(...)` allocated a second array the
+    // length of the transcript on every container, in the frame's hot path.
+    let executable = false
     if (Array.isArray(value)) {
       // Avoid Object.entries' whole-history tuple allocation. The new frozen
       // container is required to preserve old array snapshots, while each
       // unchanged row itself is structurally shared above.
-      for (let index = 0; index < value.length; index++) result.push(copy(value[index], String(index), value))
+      for (let index = 0; index < value.length; index++) {
+        const child = copy(value[index], index, value)
+        result.push(child)
+        if (!executable && isExecutableLeaf(child)) executable = true
+      }
     } else {
-      for (const [name, child] of Object.entries(value)) result[name] = copy(child, name, value)
+      for (const [name, entry] of Object.entries(value)) {
+        const child = copy(entry, name, value)
+        result[name] = child
+        if (!executable && isExecutableLeaf(child)) executable = true
+      }
     }
     const frozen = Object.freeze(result)
-    const executable = Object.values(result).some(child => child !== null && (typeof child === 'object' || typeof child === 'function') && projectedValues.get(child as object) === true)
     projectedValues.set(frozen, executable)
     copies.set(value, { value: frozen, version, dirtyRevision })
     return frozen as T
