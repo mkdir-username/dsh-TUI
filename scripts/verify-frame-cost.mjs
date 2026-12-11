@@ -6,30 +6,34 @@
  * keeps doing React work forever. What makes it fatal is that a frame's cost
  * carries a term proportional to the TOTAL transcript length, so the same
  * event stream that a 3k-row session absorbs saturates a 12k-row one. Measured
- * on this tree: 7.8ms/frame at 3000 rows, 10.3 at 6000, 14.2 at 12000 — so the
- * 16ms frame budget is spent somewhere between 12k and 24k rows, and past that
- * every frame of an event stream pins the core.
+ * on this tree at a 32ms driver cadence: 10.0ms/frame at 3000 rows and 17.5 at
+ * 12000, so every frame of an event stream spends the 16ms budget twice over on
+ * a session that size, and the input queue never drains.
  *
  * The gate drives the shared reproducer (scripts/repro-freeze-stream.tsx) at
- * two transcript sizes in one run and judges the RATIO, never the absolute
- * milliseconds: a runner's speed cancels out, while a new per-row cost term
- * does not. `scripts/verify-transcript-delta-cost.tsx` covers the depth of a
- * single delta at one fixed size; this covers the slope across sizes.
+ * two transcript sizes and judges the SLOPE in milliseconds per 1000 rows,
+ * never the absolute milliseconds: a runner's speed shifts both measurements
+ * by the same additive amount, so it cancels in the difference. Each size is
+ * sampled `SAMPLES` times interleaved and the cheapest frame of each size is
+ * used — a busy runner only ever adds time. The ratio between the two sizes is
+ * printed but not judged: it compresses as the constant part of a frame grows,
+ * so on a loaded runner the same per-row term hides behind a smaller ratio.
+ * `verify-transcript-delta-cost` covers the depth of a single delta at one
+ * fixed size; this covers the slope across sizes.
  *
  * Baseline, not an aspiration: `scripts/frame-cost.baseline.json` records the
- * current ratio so a regression fails the gate today, and `targetRatio` names
- * the contract (near-flat). Lowering the baseline is the job of the fix that
- * removes the per-row term; `UPDATE_BASELINE=1` rewrites it.
+ * current slope so a regression fails the gate today, and `targetRatio` names
+ * the contract (near-flat) that the fix has to reach before the ratio becomes
+ * a judgement again. `UPDATE_BASELINE=1` rewrites the slope.
  *
- * The ratio drifts: the same tree measured 12.5ms→16.5ms (1.32) and
- * 7.5ms→14.2ms (1.90) within one hour, because the frame's constant part moves
- * with machine load while the per-row part does not. The ceiling is therefore
- * deliberately loose — this is a regression alarm, not a micrometer; a precise
- * per-frame budget is what `scripts/verify-transcript-delta-cost.tsx` does in a
- * single process.
+ * The reproducer runs at a 32ms cadence here, not its default 16ms: at 12k
+ * rows a frame costs about the 16ms budget, so a paint straddles a driver tick
+ * and `cpu/frame` jumps by a whole frame. The frame's own work is unchanged —
+ * only the period is — and one paint per tick keeps the two sizes comparable.
  *
  * Run: node scripts/verify-frame-cost.mjs
- * Env: SAMPLES (3), TOLERANCE (0.25), UPDATE_BASELINE=1
+ * Env: SAMPLES (3), TOLERANCE (0.5), UPDATE_BASELINE=1
+ * Takes about 30s: six reproducer boots, each with a 2s measurement window.
  */
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -40,59 +44,113 @@ const here = dirname(fileURLToPath(import.meta.url))
 const repo = join(here, '..')
 const baselinePath = join(here, 'frame-cost.baseline.json')
 const SAMPLES = Number(process.env.SAMPLES ?? '3')
-const TOLERANCE = Number(process.env.TOLERANCE ?? '0.4')
+const TOLERANCE = Number(process.env.TOLERANCE ?? '0.5')
+/** A run that hung is the freeze this gate exists for: never wait on it. */
+const RUN_TIMEOUT_MS = 180_000
 
-/** Cheapest frame of `samples` runs: noise from a busy runner only ever adds. */
+function refuse(message) {
+  console.log(`FAIL ${message}`)
+  process.exit(1)
+}
+
+if (!Number.isInteger(SAMPLES) || SAMPLES < 1) refuse(`invalid SAMPLES=${process.env.SAMPLES} (need an integer >= 1)`)
+if (!Number.isFinite(TOLERANCE) || TOLERANCE < 0) refuse(`invalid TOLERANCE=${process.env.TOLERANCE} (need a number >= 0)`)
+
+/** Variables that would silently redirect the measurement away from the real path. */
+const FORENSIC_ENV = ['NOPROJ', 'PROFILE', 'PROFILE_PATH', 'DSH_TUI_GEOMETRY_TRACE', 'DSH_TUI_RENDER_LOG', 'DSH_TUI_DEBUG']
+
+/** Cheapest frame of `runs` runs: noise from a busy runner only ever adds. */
 function cpuPerFrame(turns, runs = SAMPLES) {
-  let best = Number.POSITIVE_INFINITY
+  let best = { ms: Number.POSITIVE_INFINITY, frames: 0, core: 0 }
   for (let sample = 0; sample < runs; sample += 1) {
+    // 32ms cadence, not the 16ms the reproducer defaults to: at 12k rows a
+    // frame costs about the 16ms budget, so a paint sometimes straddles a tick
+    // and cpu/frame jumps by a whole frame. The frame's own work is unchanged,
+    // only the driver's period is, and one paint per tick keeps the ratio
+    // between the two sizes readable.
+    const env = { ...process.env, N: String(turns), WINDOW_MS: '2000', FRAME_MS: '32', FREEZE_MS: '999' }
+    // A booted TUI looks unfocused to the PTY harness and would toast the real
+    // desktop on every turn.
+    env.DSH_TUI_TASK_NOTIFICATIONS = 'off'
+    for (const key of FORENSIC_ENV) delete env[key]
     // The reproducer's own exit code means "frozen / not frozen" at its
-    // threshold, not "the run failed" — read the measurement, not the status.
+    // threshold, not "the run failed" (FREEZE_MS=999 keeps it at 1) — read the
+    // measurement, but never ignore a signal, a timeout or a spawn error.
     const run = spawnSync(process.execPath, ['--import', 'tsx/esm', 'scripts/repro-freeze-stream.tsx'], {
       cwd: repo,
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      env: {
-        ...process.env,
-        N: String(turns),
-        WINDOW_MS: '2000',
-        FREEZE_MS: '999',
-        // A booted TUI looks unfocused to the PTY harness and would toast the
-        // real desktop on every turn.
-        DSH_TUI_TASK_NOTIFICATIONS: 'off',
-      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: RUN_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
+      env,
     })
     const out = run.stdout ?? ''
-    const match = /cpu\/frame=([0-9.]+)ms/.exec(out)
-    if (match === null) throw new Error(`no measurement in reproducer output:\n${out}`)
-    best = Math.min(best, Number(match[1]))
+    if (run.error !== undefined) {
+      refuse(`reproducer did not run: ${run.error.message}\n${out}${run.stderr ?? ''}`)
+    }
+    if (run.status !== 0 && run.status !== 1) {
+      refuse(`reproducer exited with ${run.status ?? `signal ${run.signal}`}\n${out}${run.stderr ?? ''}`)
+    }
+    const frame = /cpu\/frame=([0-9.]+)ms/.exec(out)
+    const summary = /frames=(\d+) wall=([0-9.]+)s cpu=([0-9]+)ms → (\d+)% of a core/.exec(out)
+    if (frame === null) refuse(`no measurement in reproducer output:\n${out}${run.stderr ?? ''}`)
+    if (summary === null) refuse(`no frame summary in reproducer output:\n${out}${run.stderr ?? ''}`)
+    const ms = Number(frame[1])
+    // A renderer that drops its cadence can look cheap per frame while the
+    // window is barely painted; that is not a pass.
+    if (Number(summary[1]) < 10) refuse(`reproducer painted only ${summary[1]} frames: the cadence itself stalled`)
+    if (ms < best.ms) best = { ms, frames: Number(summary[1]), core: Number(summary[4]) }
   }
   return best
 }
 
 const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'))
-// Interleaved, not in two blocks: a load spike that lands on one size would
-// otherwise land on one measurement only, and the ratio is what this gate reads.
-let smallMs = Number.POSITIVE_INFINITY
-let largeMs = Number.POSITIVE_INFINITY
-for (let sample = 0; sample < SAMPLES; sample += 1) {
-  smallMs = Math.min(smallMs, cpuPerFrame(baseline.turnsSmall, 1))
-  largeMs = Math.min(largeMs, cpuPerFrame(baseline.turnsLarge, 1))
+if (!Number.isFinite(baseline.slopePer1000Rows)) refuse(`baseline has no finite slopePer1000Rows: ${baselinePath}`)
+if (!Number.isInteger(baseline.rowsLarge) || baseline.rowsLarge <= baseline.rowsSmall) {
+  refuse(`baseline rows are not increasing: ${baseline.rowsSmall} → ${baseline.rowsLarge}`)
 }
-const ratio = largeMs / Math.max(0.1, smallMs)
-const ceiling = baseline.ratio * (1 + TOLERANCE)
 
-console.log(`rows ${baseline.rowsSmall}→${baseline.rowsLarge}: ${smallMs.toFixed(1)}ms → ${largeMs.toFixed(1)}ms per frame`)
-console.log(`scaling=${ratio.toFixed(2)} baseline=${baseline.ratio.toFixed(2)} ceiling=${ceiling.toFixed(2)} target=${baseline.targetRatio.toFixed(2)}`)
+// Interleaved pairs, one size after the other: whatever the machine is doing
+// while a pair runs lands on both halves, so the pair is comparable even when
+// the absolute milliseconds are not.
+let small = { ms: Number.POSITIVE_INFINITY }
+let large = { ms: Number.POSITIVE_INFINITY }
+const spanRows = (baseline.rowsLarge - baseline.rowsSmall) / 1000
+const slopes = []
+for (let sample = 0; sample < SAMPLES; sample += 1) {
+  const nextSmall = cpuPerFrame(baseline.turnsSmall, 1)
+  const nextLarge = cpuPerFrame(baseline.turnsLarge, 1)
+  if (nextSmall.ms < small.ms) small = nextSmall
+  if (nextLarge.ms < large.ms) large = nextLarge
+  slopes.push((nextLarge.ms - nextSmall.ms) / spanRows)
+}
+// Cheapest frame of each size across the pairs: a busy runner only ever adds
+// time, so the minimum is the closest estimate of what this tree really costs.
+// The per-pair slopes are printed for transparency; the pair alone is noisier
+// than the two minima, because the large-size run is the one that drifts.
+const slope = (large.ms - small.ms) / spanRows
+const ratio = large.ms / Math.max(0.1, small.ms)
+const ceiling = baseline.slopePer1000Rows * (1 + TOLERANCE)
+
+console.log(`rows ${baseline.rowsSmall}→${baseline.rowsLarge}: ${small.ms.toFixed(1)}ms → ${large.ms.toFixed(1)}ms per frame`)
+console.log(`slope=${slope.toFixed(3)}ms/1000rows baseline=${baseline.slopePer1000Rows.toFixed(3)} ceiling=${ceiling.toFixed(3)} tolerance=${TOLERANCE}`)
+console.log(`pairs=${slopes.map(value => value.toFixed(2)).join(' ')} (each pair's slope, not judged: the large half drifts)`)
+console.log(`ratio=${ratio.toFixed(2)} target=${baseline.targetRatio.toFixed(2)} (reported until the per-row term is gone)`)
+console.log(`frames=${small.frames}→${large.frames} core=${small.core}%→${large.core}%`)
 
 if (process.env.UPDATE_BASELINE === '1') {
-  writeFileSync(baselinePath, `${JSON.stringify({ ...baseline, ratio: Number(ratio.toFixed(2)) }, null, 2)}\n`)
+  if (!Number.isFinite(slope) || !Number.isFinite(ratio)) refuse('refusing to write a non-finite baseline')
+  writeFileSync(baselinePath, `${JSON.stringify({
+    ...baseline,
+    slopePer1000Rows: Number(slope.toFixed(3)),
+    ratio: Number(ratio.toFixed(2)),
+  }, null, 2)}\n`)
   console.log(`baseline rewritten: ${baselinePath}`)
   process.exit(0)
 }
 
-if (ratio > ceiling) {
-  console.log(`FAIL per-row cost grew: ${ratio.toFixed(2)} > ${ceiling.toFixed(2)}`)
+if (slope > ceiling) {
+  console.log(`FAIL per-row cost grew: ${slope.toFixed(3)} > ${ceiling.toFixed(3)} ms per 1000 rows`)
   console.log('a frame must not get more expensive just because the session is longer')
   process.exit(1)
 }

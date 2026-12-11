@@ -121,6 +121,7 @@
     "verify-extension-events": 12.3,
     "verify-extension-ui": 9.4,
     "verify-file-completion": 1.3,
+    "verify-frame-cost": 30.4,
     "verify-handoff-atomic": 4.1,
     "verify-handoff-pty-gate": 2.2,
     "verify-handoff-transition": 0.2,
