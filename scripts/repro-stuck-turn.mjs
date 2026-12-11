@@ -227,7 +227,13 @@ function makeChannel({ working = false, cancelPending = false, pending = [] } = 
       channel.cancelPending = true
       channel.emit()
     },
-    steer(text) { probe.steerCalls.push(text) },
+    steer(text, _images, options) {
+      probe.steerCalls.push(text)
+      // Real seam: the accepted callback fires once the inbox holds the
+      // message, which is what lets the UI say how the steer will be heard.
+      // The fake delivers synchronously, so it answers in the same turn.
+      options?.onAccepted?.()
+    },
     submit(text) { probe.submitCalls.push(text) },
     deliverDocked() {
       probe.deliverDockedCalls += 1
