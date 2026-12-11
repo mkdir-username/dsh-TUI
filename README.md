@@ -41,6 +41,10 @@ dsh --profile dsh-tui
 restart in place. Details, the global-install variant and the profile layout are
 in [Getting started](docs/getting-started.en.md).
 
+The profile is still named `dsh-tui` and the binaries are still `dsh-tui` and
+`dst`, so this package replaces an upstream install instead of living beside it:
+do not add both packages to the same profile.
+
 ## This fork
 
 - **Park key.** `Ctrl+B` releases a waiting foreground call — a running
