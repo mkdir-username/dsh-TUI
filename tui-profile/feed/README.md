@@ -18,7 +18,7 @@
 {
   "feedVersion": 1,
   "entries": [
-    { "name": "@mkdir-username/dsh-tui", "scope": "@deepseek-harness-tui", "version": "0.20.2" }
+    { "name": "@mkdir-username/dsh-tui", "scope": "@mkdir-username", "version": "0.21.0" }
   ]
 }
 ```
