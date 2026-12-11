@@ -1,7 +1,7 @@
 /**
  * Real-process /restart and /update regression (no network or credentials).
  * Repeated execve restarts must keep the PID, parent, cwd, argv and stdio,
- * carry the resume/kernel markers, flush the usage ledger first, and never
+ * carry the resume/kernel markers, and never
  * return to the old runtime. Missing/throwing execve keeps the supervised
  * spawn fallback; on Linux a real PTY proves the replacement still owns the
  * terminal and can use raw mode.
@@ -43,7 +43,6 @@ if (ptyDriver) {
   process.exit(0)
 } else if (driver) {
   const { restartTui } = await import('../src/update.js')
-  const { readUsage, recordLaunch } = await import('../src/usageStats.js')
   const mode = process.env.RESTART_TEST_MODE ?? 'restart'
   const generation = Number(process.env.RESTART_TEST_GENERATION ?? '0')
   const rounds = Number(process.env.RESTART_TEST_ROUNDS ?? '3')
@@ -57,7 +56,6 @@ if (ptyDriver) {
     updatedFrom: process.env.DSH_TUI_UPDATED_FROM ?? null,
     staleScreen: process.env.DSH_TUI_HANDOFF_SCREEN ?? null,
     staleAck: process.env.DSH_TUI_HANDOFF_ACK_FD ?? null,
-    usageBefore: readUsage().totalMs,
   }) + '\n')
   process.stderr.write(`STDERR ${generation}\n`)
   if (generation === rounds) {
@@ -65,9 +63,6 @@ if (ptyDriver) {
     else process.exit(17)
     await new Promise(() => {})
   }
-  // Give the pre-replacement flush something to persist; without it execve
-  // would skip the exit hook and the next boot would still read 0.
-  recordLaunch()
   await new Promise(resolve => setTimeout(resolve, 25))
   if (mode === 'missing') process.execve = undefined
   if (mode === 'throwing') process.execve = () => { throw new Error('execve stub unavailable') }
@@ -98,7 +93,6 @@ type Boot = {
   updatedFrom: string | null
   staleScreen: string | null
   staleAck: string | null
-  usageBefore: number
 }
 
 type PtyBoot = {
@@ -141,7 +135,6 @@ function run(mode: string, rounds: number) {
   assert.equal(boots.length, rounds + 1, result.stderr)
   assert.equal(result.status, mode === 'signal' ? null : 17, result.stderr)
   assert.equal(result.signal, mode === 'signal' ? 'SIGTERM' : null, result.stderr)
-  assert.equal(boots[0]!.usageBefore, 0, 'each scenario starts with an empty usage ledger')
   for (const [i, boot] of boots.entries()) {
     assert.equal(boot.generation, i)
     assert.equal(boot.cwd, boots[0]!.cwd)
@@ -157,9 +150,6 @@ function run(mode: string, rounds: number) {
     assert.equal(boot.updatedFrom, mode === 'update' ? '0.0.1' : null)
     assert.equal(boot.staleScreen, null)
     assert.equal(boot.staleAck, null)
-    if (mode !== 'missing' && mode !== 'throwing') {
-      assert.ok(boot.usageBefore > boots[i - 1]!.usageBefore, 'each replacement advances the flushed usage total')
-    }
   }
   return { result, boots }
 }

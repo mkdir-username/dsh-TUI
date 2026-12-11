@@ -118,6 +118,9 @@ const compiledPathsPath = fileURLToPath(new URL('../lib/types/utils/paths.js', i
 // the replacement this kernel's --resume flags) — the scratch mirror has to
 // carry it or the copy fails to link.
 const compiledSessionHistoryPath = fileURLToPath(new URL('../lib/types/sessionHistory.js', import.meta.url))
+// update.js reads the session mount owners from here before it hands the
+// terminal over — the scratch mirror has to carry it or the copy fails to link.
+const compiledSessionMountsPath = fileURLToPath(new URL('../lib/types/sessionMounts.js', import.meta.url))
 // update.js imports KERNEL_SWITCH_HANDOFF_ENV from here (the kernel-switch
 // handoff is one-shot) — the scratch mirror has to carry it or the copy
 // fails to link.
@@ -170,8 +173,7 @@ function copyUpdateModule(dstDir) {
   cpSync(compiledShellQuotePath, join(dstDir, 'utils', 'shellQuote.js'))
   cpSync(compiledPathsPath, join(dstDir, 'utils', 'paths.js'))
   cpSync(compiledSessionHistoryPath, join(dstDir, 'sessionHistory.js'))
-  // /restart flushes the usage ledger before execve; the mirror must carry it.
-  cpSync(new URL('../lib/types/usageStats.js', import.meta.url), join(dstDir, 'usageStats.js'))
+  cpSync(compiledSessionMountsPath, join(dstDir, 'sessionMounts.js'))
   cpSync(compiledKernelPrefsPath, join(dstDir, 'kernelPrefs.js'))
   cpSync(compiledBackendManifestPath, join(dstDir, 'agent', 'backend-manifest.js'))
   cpSync(compiledHandoffEventsPath, join(dstDir, 'handoffEvents.js'))
