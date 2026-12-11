@@ -60,7 +60,7 @@ if (!Number.isFinite(TOLERANCE) || TOLERANCE < 0) refuse(`invalid TOLERANCE=${pr
 const FORENSIC_ENV = ['NOPROJ', 'PROFILE', 'PROFILE_PATH', 'DSH_TUI_GEOMETRY_TRACE', 'DSH_TUI_RENDER_LOG', 'DSH_TUI_DEBUG']
 
 /** Cheapest frame of `runs` runs: noise from a busy runner only ever adds. */
-function cpuPerFrame(turns, runs = SAMPLES) {
+function cpuPerFrame(turns, expectedRows, runs = SAMPLES) {
   let best = { ms: Number.POSITIVE_INFINITY, frames: 0, core: 0 }
   for (let sample = 0; sample < runs; sample += 1) {
     // 32ms cadence, not the 16ms the reproducer defaults to: at 12k rows a
@@ -93,8 +93,16 @@ function cpuPerFrame(turns, runs = SAMPLES) {
     }
     const frame = /cpu\/frame=([0-9.]+)ms/.exec(out)
     const summary = /frames=(\d+) wall=([0-9.]+)s cpu=([0-9]+)ms → (\d+)% of a core/.exec(out)
+    const shape = /rows=(\d+) turns=(\d+) projection=(on|off)/.exec(out)
     if (frame === null) refuse(`no measurement in reproducer output:\n${out}${run.stderr ?? ''}`)
     if (summary === null) refuse(`no frame summary in reproducer output:\n${out}${run.stderr ?? ''}`)
+    // Trusting the env scrub is not the same as checking it: a run that
+    // measured another size, or the projection-free path, is not this gate.
+    if (shape === null) refuse(`no transcript shape in reproducer output:\n${out}${run.stderr ?? ''}`)
+    if (shape[3] !== 'on') refuse(`reproducer measured the projection-free path, not the real one:\n${out}`)
+    if (Number(shape[1]) !== expectedRows) {
+      refuse(`reproducer measured ${shape[1]} rows, the baseline expects ${expectedRows}:\n${out}`)
+    }
     const ms = Number(frame[1])
     // A renderer that drops its cadence can look cheap per frame while the
     // window is barely painted; that is not a pass.
@@ -105,8 +113,15 @@ function cpuPerFrame(turns, runs = SAMPLES) {
 }
 
 const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'))
-if (!Number.isFinite(baseline.slopePer1000Rows)) refuse(`baseline has no finite slopePer1000Rows: ${baselinePath}`)
-if (!Number.isInteger(baseline.rowsLarge) || baseline.rowsLarge <= baseline.rowsSmall) {
+if (!Number.isFinite(baseline.slopePer1000Rows) || baseline.slopePer1000Rows < 0) {
+  refuse(`baseline has no usable slopePer1000Rows: ${baselinePath}`)
+}
+for (const field of ['rowsSmall', 'rowsLarge', 'turnsSmall', 'turnsLarge']) {
+  if (!Number.isInteger(baseline[field]) || baseline[field] <= 0) {
+    refuse(`baseline ${field} is not a positive integer: ${baseline[field]}`)
+  }
+}
+if (baseline.rowsLarge <= baseline.rowsSmall) {
   refuse(`baseline rows are not increasing: ${baseline.rowsSmall} → ${baseline.rowsLarge}`)
 }
 
@@ -118,16 +133,17 @@ let large = { ms: Number.POSITIVE_INFINITY }
 const spanRows = (baseline.rowsLarge - baseline.rowsSmall) / 1000
 const slopes = []
 for (let sample = 0; sample < SAMPLES; sample += 1) {
-  const nextSmall = cpuPerFrame(baseline.turnsSmall, 1)
-  const nextLarge = cpuPerFrame(baseline.turnsLarge, 1)
+  const nextSmall = cpuPerFrame(baseline.turnsSmall, baseline.rowsSmall, 1)
+  const nextLarge = cpuPerFrame(baseline.turnsLarge, baseline.rowsLarge, 1)
   if (nextSmall.ms < small.ms) small = nextSmall
   if (nextLarge.ms < large.ms) large = nextLarge
   slopes.push((nextLarge.ms - nextSmall.ms) / spanRows)
 }
-// Cheapest frame of each size across the pairs: a busy runner only ever adds
-// time, so the minimum is the closest estimate of what this tree really costs.
-// The per-pair slopes are printed for transparency; the pair alone is noisier
-// than the two minima, because the large-size run is the one that drifts.
+// The judged number is the cheapest frame of EACH size, not the cheapest pair:
+// measured on this tree, the pair minima wandered between 0.18 and 0.68 while
+// the two separate minima stayed within 0.811–0.911, and an estimator that
+// dips to a third of the real slope would hide the regression this gate
+// exists for. The per-pair slopes are printed for the reader.
 const slope = (large.ms - small.ms) / spanRows
 const ratio = large.ms / Math.max(0.1, small.ms)
 const ceiling = baseline.slopePer1000Rows * (1 + TOLERANCE)
@@ -137,6 +153,8 @@ console.log(`slope=${slope.toFixed(3)}ms/1000rows baseline=${baseline.slopePer10
 console.log(`pairs=${slopes.map(value => value.toFixed(2)).join(' ')} (each pair's slope, not judged: the large half drifts)`)
 console.log(`ratio=${ratio.toFixed(2)} target=${baseline.targetRatio.toFixed(2)} (reported until the per-row term is gone)`)
 console.log(`frames=${small.frames}→${large.frames} core=${small.core}%→${large.core}%`)
+
+if (!Number.isFinite(slope) || !Number.isFinite(ratio)) refuse('measurements are not finite: nothing was judged')
 
 if (process.env.UPDATE_BASELINE === '1') {
   if (!Number.isFinite(slope) || !Number.isFinite(ratio)) refuse('refusing to write a non-finite baseline')

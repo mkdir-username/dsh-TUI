@@ -7,5 +7,5 @@
   "slopePer1000Rows": 0.85,
   "ratio": 1.76,
   "targetRatio": 1.3,
-  "note": "2026-12-11: 10.0ms/frame at 3000 rows and 17.5 at 12000, measured at a 32ms driver cadence with the cheapest of three interleaved samples per size, so 0.85ms per 1000 rows. Three runs of the same tree gave 0.811, 0.844 and 0.911. The ratio drifts far more (1.3-2.3 between runs) because the constant part of a frame follows machine load; targetRatio is the contract for the fix."
+  "note": "2026-12-11: 10.0ms/frame at 3000 rows and 17.5 at 12000, measured at a 32ms driver cadence with the cheapest of three samples per size, so 0.85ms per 1000 rows. Across four runs the same tree measured 0.81, 0.84, 0.88 and 0.91, and 0.64-0.69 on a quiet machine, so the tolerance is 50%. targetRatio is the contract for the fix that removes the per-row term."
 }
