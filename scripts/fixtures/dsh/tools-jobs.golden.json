@@ -36,6 +36,7 @@
         "argsText": "{\"path\":\"docs/guide.md\"}",
         "argsFull": "{\"path\":\"docs/guide.md\"}",
         "status": "ok",
+        "parkable": false,
         "startedAt": 1767571200001,
         "durationMs": 4,
         "resultText": "Line 1: the fixture guide explains one synthetic step in a deliberately long sentence. Line 2: the fixture guide explains one synthetic step in a deliberately long sentence. Line 3: the fixture guide explains one synthetic step in a deliber…",
@@ -54,6 +55,7 @@
         "argsText": "{\"command\":\"exit 2\"}",
         "argsFull": "{\"command\":\"exit 2\"}",
         "status": "error",
+        "parkable": false,
         "startedAt": 1767571200002,
         "durationMs": 4,
         "errorText": "ToolError: NONZERO_EXIT — command failed with exit status 2"
@@ -71,6 +73,7 @@
         "argsText": "{\"query\":\"ok\"}",
         "argsFull": "{\"query\":\"ok\"}",
         "status": "ok",
+        "parkable": false,
         "startedAt": 1767571200003,
         "durationMs": 4,
         "resultText": "legacy ok",
@@ -89,6 +92,7 @@
         "argsText": "{\"query\":\"fail\"}",
         "argsFull": "{\"query\":\"fail\"}",
         "status": "error",
+        "parkable": false,
         "startedAt": 1767571200004,
         "durationMs": 4,
         "errorText": "legacy failure text"
@@ -130,6 +134,7 @@
         "argsText": "{\"command\":\"npm run build\",\"run_in_background\":true,\"description\":\"Build\"}",
         "argsFull": "{\"command\":\"npm run build\",\"run_in_background\":true,\"description\":\"Build\"}",
         "status": "ok",
+        "parkable": false,
         "startedAt": 1767571200009,
         "durationMs": 5,
         "resultText": "started background job job-7 (Build)",
@@ -162,6 +167,7 @@
           "card": "generic",
           "title": "Read background output"
         },
+        "parkable": false,
         "startedAt": 1767571200010,
         "durationMs": 5,
         "resultText": "compiling fixtures... done in 3s",
@@ -180,6 +186,7 @@
         "argsText": "{}",
         "argsFull": "{}",
         "status": "ok",
+        "parkable": false,
         "startedAt": 1767571200011,
         "durationMs": 5,
         "resultText": "{\"goal\":{\"objective\":\"Ship the fixtures\",\"phase\":\"active\",\"roundsStarted\":1,\"maxGoalRounds\":3},\"activation\":\"resumed\"}",
@@ -211,6 +218,7 @@
         "argsText": "{\"todos\":[]}",
         "argsFull": "{\"todos\":[]}",
         "status": "ok",
+        "parkable": false,
         "startedAt": 1767571200012,
         "durationMs": 5,
         "resultText": "{\"todos\":[{\"content\":\"Write generator\",\"status\":\"completed\"},{\"content\":\"Capture goldens\",\"status\":\"in_progress\"},{\"content\":\"Wire CI\",\"status\":\"pending\"}]}",
@@ -242,6 +250,7 @@
         "argsText": "{\"command\":\"sleep 60\"}",
         "argsFull": "{\"command\":\"sleep 60\"}",
         "status": "running",
+        "parkable": false,
         "startedAt": 1767571200013
       }
     },
@@ -384,6 +393,7 @@
         "argsText": "{\"path\":\"docs/guide.md\"}",
         "argsFull": "{\"path\":\"docs/guide.md\"}",
         "status": "ok",
+        "parkable": false,
         "startedAt": 1767571200001,
         "durationMs": 4,
         "resultText": "Line 1: the fixture guide explains one synthetic step in a deliberately long sentence. Line 2: the fixture guide explains one synthetic step in a deliberately long sentence. Line 3: the fixture guide explains one synthetic step in a deliber…",
@@ -402,6 +412,7 @@
         "argsText": "{\"command\":\"exit 2\"}",
         "argsFull": "{\"command\":\"exit 2\"}",
         "status": "error",
+        "parkable": false,
         "startedAt": 1767571200002,
         "durationMs": 4,
         "errorText": "ToolError: NONZERO_EXIT — command failed with exit status 2"
@@ -419,6 +430,7 @@
         "argsText": "{\"query\":\"ok\"}",
         "argsFull": "{\"query\":\"ok\"}",
         "status": "ok",
+        "parkable": false,
         "startedAt": 1767571200003,
         "durationMs": 4,
         "resultText": "legacy ok",
@@ -437,6 +449,7 @@
         "argsText": "{\"query\":\"fail\"}",
         "argsFull": "{\"query\":\"fail\"}",
         "status": "error",
+        "parkable": false,
         "startedAt": 1767571200004,
         "durationMs": 4,
         "errorText": "legacy failure text"
@@ -478,6 +491,7 @@
         "argsText": "{\"command\":\"npm run build\",\"run_in_background\":true,\"description\":\"Build\"}",
         "argsFull": "{\"command\":\"npm run build\",\"run_in_background\":true,\"description\":\"Build\"}",
         "status": "ok",
+        "parkable": false,
         "startedAt": 1767571200009,
         "durationMs": 5,
         "resultText": "started background job job-7 (Build)",
@@ -510,6 +524,7 @@
           "card": "generic",
           "title": "Read background output"
         },
+        "parkable": false,
         "startedAt": 1767571200010,
         "durationMs": 5,
         "resultText": "compiling fixtures... done in 3s",
@@ -528,6 +543,7 @@
         "argsText": "{}",
         "argsFull": "{}",
         "status": "ok",
+        "parkable": false,
         "startedAt": 1767571200011,
         "durationMs": 5,
         "resultText": "{\"goal\":{\"objective\":\"Ship the fixtures\",\"phase\":\"active\",\"roundsStarted\":1,\"maxGoalRounds\":3},\"activation\":\"resumed\"}",
@@ -559,6 +575,7 @@
         "argsText": "{\"todos\":[]}",
         "argsFull": "{\"todos\":[]}",
         "status": "ok",
+        "parkable": false,
         "startedAt": 1767571200012,
         "durationMs": 5,
         "resultText": "{\"todos\":[{\"content\":\"Write generator\",\"status\":\"completed\"},{\"content\":\"Capture goldens\",\"status\":\"in_progress\"},{\"content\":\"Wire CI\",\"status\":\"pending\"}]}",
@@ -590,6 +607,7 @@
         "argsText": "{\"command\":\"sleep 60\"}",
         "argsFull": "{\"command\":\"sleep 60\"}",
         "status": "running",
+        "parkable": false,
         "startedAt": 1767571200013
       }
     },
