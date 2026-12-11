@@ -355,7 +355,11 @@ try {
     effort: { levels: () => [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High' }], current: () => 'low', set: id => { calls.push(`effort:${id}`); return Promise.resolve() } },
     fork: { fork: () => { calls.push('fork'); return Promise.resolve({ backendId: 'fake', sessionId: 'forked' }) } },
   })
-  const backed = createChannel(ctx, capable, { model: 'm', provider: '', cwd: workdir, activity: false })
+  const backed = createChannel(ctx, capable, { model: 'm', provider: '', cwd: workdir, activity: false,
+    // `/fork` continues in the copy, so the seam that opens it belongs to the
+    // fixture: without it the switch cannot happen and the refusal notice is
+    // the answer, which is not what this block is about.
+    openSession: target => Promise.resolve(fakeSession(target.kind === 'resume' ? target.sessionId : 'backed-new')) })
   try {
     const offered = backed.commandList.map(command => command.name)
     check('declared capabilities offer their commands', ['compact', 'model', 'effort', 'fork'].every(name => offered.includes(name)))
@@ -367,7 +371,7 @@ try {
     const effortSet = await backed.setEffort('high')
     const forked = await backed.forkSession()
     check('actions delegate to the typed capabilities', switched && effortSet && forked && JSON.stringify(calls) === JSON.stringify(['compact', 'mode:plan', 'model:haiku', 'effort:high', 'fork']), calls)
-    check('a capability-backed action does not report unavailability', !backed.notifications.some(item => item.text.startsWith(t('capability-unavailable-backend', { name: '' }).trim().split(':')[0]!)))
+    check('a capability-backed action does not report unavailability', !backed.notifications.some(item => item.text.startsWith(t('capability-unavailable-backend', { name: '' }).trim().split(':')[0]!)), JSON.stringify(backed.notifications.map(item => item.text)))
   } finally {
     backed.releaseContributions()
   }

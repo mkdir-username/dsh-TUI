@@ -619,6 +619,9 @@ try {
     openSession: target => {
       capOpened.push(target.kind === 'resume' ? target.sessionId : 'create')
       if (target.kind === 'resume' && target.sessionId === 'rewound-unopenable') return Promise.reject(new Error('cannot open'))
+      // The fork stays on disk when its switch is refused: that is the branch
+      // whose notice has to name a way into the copy.
+      if (target.kind === 'resume' && target.sessionId === 'forked-9') return Promise.reject(new Error('cannot open'))
       // The user types while the fork opens: the open is abandoned as a race.
       if (target.kind === 'resume' && target.sessionId === raceId) rewindChannel.submit('typed while the fork opened')
       return Promise.resolve(fakeSession(target.kind === 'resume' ? target.sessionId : 'n', { history: target.kind === 'resume' ? userTurn(1, 1, 'r-u1', 'first prompt', 'first answer') : [] }))
@@ -626,7 +629,9 @@ try {
   })
   const rewindToasts = (): string[] => rewindChannel.notifications.map(item => item.text)
   try {
-    check('/fork: a persisted copy, the notice names how to enter it', await rewindChannel.forkSession() && rewindToasts().includes(t('fork-done', { id: 'forked-9', command: 'dsh-tui --backend claude --resume forked-9' })) && rewindChannel.sessionRef.sessionId === 'cap-1')
+    // The refused switch is the branch that must name a way into the copy; the
+    // accepted one is silent by design (the switch is the feedback).
+    check('/fork: a persisted copy, the notice names how to enter it', await rewindChannel.forkSession() && rewindToasts().includes(t('fork-done', { id: 'forked-9', command: 'dsh-tui --backend claude --resume forked-9' })) && rewindChannel.sessionRef.sessionId === 'cap-1', JSON.stringify({ toasts: rewindToasts(), sessionRef: rewindChannel.sessionRef, opened: capOpened }))
     const second = rewindChannel.rows.find(row => row.kind === 'user' && row.text === 'second prompt')!
     const prompt = await rewindChannel.promptRewind(second)
     check('the rewind prompt offers files and both, described by the dry run', prompt !== 'cancel' && prompt !== null && JSON.stringify(prompt.modes.map(mode => mode.id)) === JSON.stringify(['both', 'files']) && prompt.modes.every(mode => mode.description === `${t('rewind-files-count', { n: 2 })} · +3 −2`))
