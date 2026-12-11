@@ -130,9 +130,6 @@
 - id: tool-pwsh
   disabled: true
 
-- id: tool-ralph
-  disabled: true
-
 - id: tool-result-pruner
   disabled: true
 
@@ -144,6 +141,11 @@
 # dsh-base README). A row here would target a missing id and log
 # `patch: entry "tool-str-replace-editor" not found` on every 0.1.3+ boot.
 # Presets that expose the tool re-add the entry themselves.
+#
+# `tool-ralph` and `tool-subagent-list-agents` sit in the same position on the
+# 0.2.2 line and their disable rows were dropped for the same reason: the
+# experimental ralph bundle owns the former row, and the upgrade guide retires
+# the latter in favour of `tool-subagent-control`.
 
 # Delegation tools (subagent spawn/fork, controls, workflows) are preset rows
 # now; the preset's `delegation` group re-adds them with package defaults, so
@@ -155,9 +157,6 @@
   disabled: true
 
 - id: tool-subagent-fork
-  disabled: true
-
-- id: tool-subagent-list-agents
   disabled: true
 
 - id: tool-todo
