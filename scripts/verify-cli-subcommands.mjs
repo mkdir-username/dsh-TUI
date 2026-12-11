@@ -91,7 +91,7 @@ for (const alias of ['version', '--version', '-v']) {
 }
 {
   // 伪造已安装 profile：version 应打印 profile 版本而不是缺失标记。
-  const pkgDir = join(emptyHome, 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+  const pkgDir = join(emptyHome, 'profiles', 'dsh-tui', 'node_modules', '@mkdir-username', 'dsh-tui')
   mkdirSync(pkgDir, { recursive: true })
   writeFileSync(join(pkgDir, 'package.json'), '{"version":"1.2.3-stub"}')
   const r = run(['version'])
@@ -106,9 +106,9 @@ for (const alias of ['version', '--version', '-v']) {
   // 驱动，profile 里只放 stub lib，断言：控制权交给 cliUpdate、退出码
   // 透传、且没有发生委托（stub bin 不存在，委托会 delegateFailed）。
   const updateHome = join(tmp, 'update-home')
-  const pkgDir = join(updateHome, 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+  const pkgDir = join(updateHome, 'profiles', 'dsh-tui', 'node_modules', '@mkdir-username', 'dsh-tui')
   mkdirSync(join(pkgDir, 'lib', 'types'), { recursive: true })
-  writeFileSync(join(pkgDir, 'package.json'), '{"name":"@deepseek-harness-tui/dsh-tui","version":"9.9.9","type":"module"}')
+  writeFileSync(join(pkgDir, 'package.json'), '{"name":"@mkdir-username/dsh-tui","version":"9.9.9","type":"module"}')
   writeFileSync(
     join(pkgDir, 'lib', 'types', 'update.js'),
     'export async function cliUpdate(profile) { console.log(`stub-cli-update profile=${profile}`); return 42 }\n',
@@ -167,9 +167,9 @@ for (const alias of ['version', '--version', '-v']) {
       // 显式借系统路径，否则 stub 在自己的沙箱里连目录都建不出来。
       'PATH=/usr/bin:/bin\n' +
       'if [ "$1" = "plugin" ]; then\n' +
-      '  d="$DSH_HOME/profiles/dsh-tui/node_modules/@deepseek-harness-tui/dsh-tui"\n' +
+      '  d="$DSH_HOME/profiles/dsh-tui/node_modules/@mkdir-username/dsh-tui"\n' +
       '  mkdir -p "$d/lib/types"\n' +
-      '  printf \'{"name":"@deepseek-harness-tui/dsh-tui","version":"9.9.9","type":"module"}\' > "$d/package.json"\n' +
+      '  printf \'{"name":"@mkdir-username/dsh-tui","version":"9.9.9","type":"module"}\' > "$d/package.json"\n' +
       '  printf \'export async function cliUpdate(profile) { console.log(`boot-cli-update profile=${profile}`); return 0 }\' > "$d/lib/types/update.js"\n' +
       'fi\nexit 0\n',
   )
@@ -228,10 +228,10 @@ for (const alias of ['version', '--version', '-v']) {
   // 编译产物。entry.js 会先装宿主解析（冷 profile 的框架包解析）；旧 profile
   // 只有 cli.js，它必须继续可用——升级启动器不等于要求先更新 profile。
   const migrateHome = join(tmp, 'migrate-home')
-  const pkgDir = join(migrateHome, 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+  const pkgDir = join(migrateHome, 'profiles', 'dsh-tui', 'node_modules', '@mkdir-username', 'dsh-tui')
   const migrateLib = join(pkgDir, 'lib', 'types', 'dsh-adapter', 'migrate')
   mkdirSync(migrateLib, { recursive: true })
-  writeFileSync(join(pkgDir, 'package.json'), '{"name":"@deepseek-harness-tui/dsh-tui","version":"9.9.9","type":"module"}')
+  writeFileSync(join(pkgDir, 'package.json'), '{"name":"@mkdir-username/dsh-tui","version":"9.9.9","type":"module"}')
   writeFileSync(
     join(migrateLib, 'cli.js'),
     'export async function cliMigrate(argv) { console.log(`stub-cli-migrate ${argv.join(",")}`); return 7 }\n',
@@ -296,10 +296,10 @@ for (const alias of ['version', '--version', '-v']) {
   // DSH_TUI_LAUNCHER_*; `dsh-tui update` must pin them to its own argv/version
   // before cliUpdate runs, or alignGlobalLauncher() rewrites the other install.
   const updateHome = join(tmp, 'update-home')
-  const updatePkg = join(updateHome, 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+  const updatePkg = join(updateHome, 'profiles', 'dsh-tui', 'node_modules', '@mkdir-username', 'dsh-tui')
   mkdirSync(join(updatePkg, 'lib', 'types'), { recursive: true })
   writeFileSync(join(updatePkg, 'package.json'), JSON.stringify({
-    name: '@deepseek-harness-tui/dsh-tui',
+    name: '@mkdir-username/dsh-tui',
     version: '0.0.1',
     type: 'module',
   }))

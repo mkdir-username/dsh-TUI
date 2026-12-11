@@ -299,7 +299,7 @@ try {
   const npmOk = makeFakeNpm('fake-npm-a', { exit: 0 })
   process.env.PATH = `${fakeDsh.bin}${delimiter}${npmOk.bin}${delimiter}${PATH_BACKUP}`
   installFakeRegistry({
-    '/@deepseek-harness-tui/dsh-tui/latest': { version: repoVersion },
+    '/@mkdir-username/dsh-tui/latest': { version: repoVersion },
     '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.3': {}, '0.2.1-rc.4': {}, '0.2.1-rc.5': {}, '0.2.2-alpha.2': {} } },
   })
   await withEnv({ NPM_CONFIG_REGISTRY: 'https://fixture.invalid' }, async () => {
@@ -320,7 +320,7 @@ try {
       && update.updatePlanLayers(plan).some(layer => layer.startsWith('dsh 0.2.1-rc.4 → 0.2.1-rc.5')))
     // The target IS the installed TUI, so its range comes from the local
     // manifest: no second TUI-manifest request may be made.
-    check('plan: installed TUI range is read locally, not refetched', !fetchUrls.some(url => url.includes(`/@deepseek-harness-tui/dsh-tui/${repoVersion}`)), fetchUrls.join(' '))
+    check('plan: installed TUI range is read locally, not refetched', !fetchUrls.some(url => url.includes(`/@mkdir-username/dsh-tui/${repoVersion}`)), fetchUrls.join(' '))
 
     // PATH is the engine a launch runs; module resolution is only the fallback.
     // A shared fallback left pointing at an old npx cache (#2028) must not win.
@@ -407,7 +407,7 @@ try {
     // PATH probe prove the next launch runs the new engine; the fossil link
     // must not veto the install and make `dsh-tui update` exit non-zero.
     const npmStaleRoot = join(root, 'npm-stale-layout')
-    const npmStaleTui = join(npmStaleRoot, 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+    const npmStaleTui = join(npmStaleRoot, 'profiles', 'dsh-tui', 'node_modules', '@mkdir-username', 'dsh-tui')
     mkdirSync(npmStaleTui, { recursive: true })
     const npmStaleLink = join(npmStaleRoot, 'profiles', 'node_modules', '@deepseek-ai', 'dsh')
     mkdirSync(dirname(npmStaleLink), { recursive: true })
@@ -512,13 +512,13 @@ try {
     // shared `<DSH_HOME>/profiles/node_modules` fallback beside the profile.
     const freshRoot = join(root, 'fresh-layout')
     const freshProfile = join(freshRoot, 'profiles', 'dsh-tui')
-    const freshTui = join(freshProfile, 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+    const freshTui = join(freshProfile, 'node_modules', '@mkdir-username', 'dsh-tui')
     const writeHostPkg = (dir, version) => {
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version }))
     }
     mkdirSync(freshTui, { recursive: true })
-    writeFileSync(join(freshTui, 'package.json'), JSON.stringify({ name: '@deepseek-harness-tui/dsh-tui', version: repoVersion }))
+    writeFileSync(join(freshTui, 'package.json'), JSON.stringify({ name: '@mkdir-username/dsh-tui', version: repoVersion }))
     const ownHost = join(freshProfile, 'node_modules', '@deepseek-ai', 'dsh')
     writeHostPkg(ownHost, '0.2.1-rc.4')
     check('fresh resolve: the profile-local host wins',
@@ -773,7 +773,7 @@ try {
     const retained = makePnpmPrefix('pnpm-retained', '0.2.1-rc.4')
     const retainedBin = linkHostBin(retained.packageDir, join(retained.home, 'bin'))
     const pnpmRetains = makeFakePnpm('fake-pnpm-retains', { keepPrevious: true })
-    const retainedTui = join(root, 'retained-profile', 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+    const retainedTui = join(root, 'retained-profile', 'profiles', 'dsh-tui', 'node_modules', '@mkdir-username', 'dsh-tui')
     mkdirSync(retainedTui, { recursive: true })
     const retainedLink = join(root, 'retained-profile', 'profiles', 'node_modules', '@deepseek-ai', 'dsh')
     mkdirSync(dirname(retainedLink), { recursive: true })
@@ -925,7 +925,7 @@ try {
     globalThis.fetch = async url => {
       const text = String(url)
       fetchUrls.push(text)
-      if (text.endsWith('/@deepseek-harness-tui/dsh-tui/latest')) return Response.json({ version: repoVersion })
+      if (text.endsWith('/@mkdir-username/dsh-tui/latest')) return Response.json({ version: repoVersion })
       throw new Error('offline')
     }
     const offline = await update.resolveUpdatePlan({
@@ -942,12 +942,12 @@ try {
     const launcherPrefix = join(root, 'global')
     // A global package is only writable with a matching external npm bin link
     // or shim; any install shape the update cannot prove is left untouched.
-    const launcherDir = join(launcherPrefix, ...(process.platform === 'win32' ? [] : ['lib']), 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+    const launcherDir = join(launcherPrefix, ...(process.platform === 'win32' ? [] : ['lib']), 'node_modules', '@mkdir-username', 'dsh-tui')
     mkdirSync(join(launcherDir, 'bin'), { recursive: true })
     writeFileSync(join(launcherDir, 'bin', 'dsh-tui.js'), '// old launcher\n')
-    writeFileSync(join(launcherDir, 'package.json'), JSON.stringify({ name: '@deepseek-harness-tui/dsh-tui', version: '0.17.0' }))
+    writeFileSync(join(launcherDir, 'package.json'), JSON.stringify({ name: '@mkdir-username/dsh-tui', version: '0.17.0' }))
     if (process.platform === 'win32') {
-      writeFileSync(join(launcherPrefix, 'dsh-tui.cmd'), '@echo off\r\n"%~dp0\\node_modules\\@deepseek-harness-tui\\dsh-tui\\bin\\dsh-tui.js" %*\r\n')
+      writeFileSync(join(launcherPrefix, 'dsh-tui.cmd'), '@echo off\r\n"%~dp0\\node_modules\\@mkdir-username\\dsh-tui\\bin\\dsh-tui.js" %*\r\n')
     } else {
       mkdirSync(join(launcherPrefix, 'bin'), { recursive: true })
       symlinkSync(join(launcherDir, 'bin', 'dsh-tui.js'), join(launcherPrefix, 'bin', 'dsh-tui'))
@@ -958,7 +958,7 @@ try {
       DSH_TUI_LAUNCHER_VERSION: '0.17.0',
     }
     installFakeRegistry({
-      '/@deepseek-harness-tui/dsh-tui/latest': { version: repoVersion },
+      '/@mkdir-username/dsh-tui/latest': { version: repoVersion },
       '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.5': {} } },
     })
     const launcherPlan = await update.resolveUpdatePlan({
@@ -1000,13 +1000,13 @@ try {
     // ---- R5. Engine advanced + launcher copy failed must never restart ----
     const r5Host = makeHostPrefix('prefix-r5', '0.2.1-rc.4')
     const r5HostBin = linkHostBin(r5Host.packageDir, join(r5Host.prefix, 'bin'))
-    const r5LauncherDir = join(r5Host.prefix, ...(process.platform === 'win32' ? [] : ['lib']), 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+    const r5LauncherDir = join(r5Host.prefix, ...(process.platform === 'win32' ? [] : ['lib']), 'node_modules', '@mkdir-username', 'dsh-tui')
     const r5LauncherBin = join(r5LauncherDir, 'bin', 'dsh-tui.js')
     // A directory at the destination makes the atomic copy fail on every OS.
     mkdirSync(r5LauncherBin, { recursive: true })
-    writeFileSync(join(r5LauncherDir, 'package.json'), JSON.stringify({ name: '@deepseek-harness-tui/dsh-tui', version: '0.17.0' }))
+    writeFileSync(join(r5LauncherDir, 'package.json'), JSON.stringify({ name: '@mkdir-username/dsh-tui', version: '0.17.0' }))
     if (process.platform === 'win32') {
-      writeFileSync(join(r5Host.prefix, 'dsh-tui.cmd'), '@echo off\r\n"%~dp0\\node_modules\\@deepseek-harness-tui\\dsh-tui\\bin\\dsh-tui.js" %*\r\n')
+      writeFileSync(join(r5Host.prefix, 'dsh-tui.cmd'), '@echo off\r\n"%~dp0\\node_modules\\@mkdir-username\\dsh-tui\\bin\\dsh-tui.js" %*\r\n')
     } else {
       symlinkSync(r5LauncherBin, join(r5Host.prefix, 'bin', 'dsh-tui'))
     }
@@ -1066,7 +1066,7 @@ try {
         refused.updateCode === 1 && refused.restartCode === 1 && !spawned && !existsSync(replacementMarker), JSON.stringify(refused))
       check('R5: the refusal explains the changed engine and prints the launcher repair command',
         stderr.includes('not restarting') && stderr.includes('0.2.1-rc.5')
-          && stderr.includes(`npm install -g --legacy-peer-deps @deepseek-harness-tui/dsh-tui@${repoVersion}`), stderr)
+          && stderr.includes(`npm install -g --legacy-peer-deps @mkdir-username/dsh-tui@${repoVersion}`), stderr)
 
       // An installer exit code does not undo a version already on disk. The
       // old plan must still refuse this changed pair even without `verified`.
@@ -1102,8 +1102,8 @@ try {
 
     // ---- 7. TUI update whose engine line cannot be installed is blocked ----
     installFakeRegistry({
-      '/@deepseek-harness-tui/dsh-tui/latest': { version: '9.9.9' },
-      '/@deepseek-harness-tui/dsh-tui/9.9.9': { version: '9.9.9', peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.5' } },
+      '/@mkdir-username/dsh-tui/latest': { version: '9.9.9' },
+      '/@mkdir-username/dsh-tui/9.9.9': { version: '9.9.9', peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.5' } },
       '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.4': {} } },
     })
     const blockedByRange = await update.resolveUpdatePlan({
@@ -1122,8 +1122,8 @@ try {
     // that goes first, instead of tearing the tree down for a rejected
     // install (#1849 review R2).
     installFakeRegistry({
-      '/@deepseek-harness-tui/dsh-tui/latest': { version: '9.9.9' },
-      '/@deepseek-harness-tui/dsh-tui/9.9.9': { version: '9.9.9', peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.6' } },
+      '/@mkdir-username/dsh-tui/latest': { version: '9.9.9' },
+      '/@mkdir-username/dsh-tui/9.9.9': { version: '9.9.9', peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.6' } },
       '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.5': {}, '0.2.1-rc.6': {} } },
     })
     const engineFirst = await update.resolveUpdatePlan({
@@ -1149,8 +1149,8 @@ try {
     // the official manager's exact satisfies() rejects it, so the preflight
     // must refuse before the TUI is torn down (#1849 review, R1 fix).
     installFakeRegistry({
-      '/@deepseek-harness-tui/dsh-tui/latest': { version: '9.9.9' },
-      '/@deepseek-harness-tui/dsh-tui/9.9.9': { version: '9.9.9', peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.5' } },
+      '/@mkdir-username/dsh-tui/latest': { version: '9.9.9' },
+      '/@mkdir-username/dsh-tui/9.9.9': { version: '9.9.9', peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.5' } },
       '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.5': {}, '0.2.2-rc.2': {} } },
     })
     const aheadEngine = await update.resolveUpdatePlan({
@@ -1179,8 +1179,8 @@ try {
     // Engine disabled by env: the step must still carry the target/command so
     // the refusal can explain what to run (never silently bless the pair).
     installFakeRegistry({
-      '/@deepseek-harness-tui/dsh-tui/latest': { version: '9.9.9' },
-      '/@deepseek-harness-tui/dsh-tui/9.9.9': { version: '9.9.9', peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.5' } },
+      '/@mkdir-username/dsh-tui/latest': { version: '9.9.9' },
+      '/@mkdir-username/dsh-tui/9.9.9': { version: '9.9.9', peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.5' } },
       '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.5': {} } },
     })
     const disabledEngine = await update.resolveUpdatePlan({
@@ -1194,7 +1194,7 @@ try {
     check('plan: disabled engine + incompatible pair is blocked', disabledEngine.blocked === true && update.updatePlanState(disabledEngine) === 'blocked')
 
     installFakeRegistry({
-      '/@deepseek-harness-tui/dsh-tui/latest': { version: repoVersion },
+      '/@mkdir-username/dsh-tui/latest': { version: repoVersion },
       '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.5': {} } },
     })
     const idleDisabled = await update.resolveUpdatePlan({
@@ -1210,7 +1210,7 @@ try {
     // engine outside its declared line. This is a wait, not a refusal and not
     // "everything aligned". Use a release beyond the newly supported 0.2.2 line.
     installFakeRegistry({
-      '/@deepseek-harness-tui/dsh-tui/latest': { version: repoVersion },
+      '/@mkdir-username/dsh-tui/latest': { version: repoVersion },
       '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.5': {}, '0.3.0-rc.1': {} } },
     })
     const waitingEngine = await update.resolveUpdatePlan({
@@ -1326,8 +1326,8 @@ try {
       }
 
       installFakeRegistry({
-        '/@deepseek-harness-tui/dsh-tui/latest': { version: '9.9.9' },
-        '/@deepseek-harness-tui/dsh-tui/9.9.9': { version: '9.9.9', peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.5' } },
+        '/@mkdir-username/dsh-tui/latest': { version: '9.9.9' },
+        '/@mkdir-username/dsh-tui/9.9.9': { version: '9.9.9', peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.5' } },
         '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.4': {} } },
       })
       const blockedCalls = readCalls(npmCli.calls).length
@@ -1338,7 +1338,7 @@ try {
         && readCalls(npmCli.calls).length === blockedCalls, JSON.stringify({ code: blocked.code, err: blocked.err.slice(0, 300) }))
 
       installFakeRegistry({
-        '/@deepseek-harness-tui/dsh-tui/latest': { version: repoVersion },
+        '/@mkdir-username/dsh-tui/latest': { version: repoVersion },
         '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.4': {}, '0.2.1-rc.5': {} } },
       })
       const unverified = await capture(() => update.cliUpdate('fixture-profile'))
@@ -1360,7 +1360,7 @@ try {
       symlinkSync(join(multiDsh, 'lib', 'bin.js'), join(multiHome, 'bin', 'dsh'))
       process.env.PATH = `${join(multiHome, 'bin')}${delimiter}${dirname(process.execPath)}`
       installFakeRegistry({
-        '/@deepseek-harness-tui/dsh-tui/latest': { version: repoVersion },
+        '/@mkdir-username/dsh-tui/latest': { version: repoVersion },
         '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.4': {}, '0.2.1-rc.5': {} } },
       })
       const manualIdle = await capture(() => update.cliUpdate('fixture-profile'))
@@ -1421,8 +1421,8 @@ process.exit(0)
       process.env.PATH = `${join(multiHome, 'bin')}${delimiter}${dirname(process.execPath)}`
       process.env.FAKE_TUI_PACKAGE_JSON = tuiPackagePath
       installFakeRegistry({
-        '/@deepseek-harness-tui/dsh-tui/latest': { version: tuiTarget },
-        [`/@deepseek-harness-tui/dsh-tui/${tuiTarget}`]: { version: tuiTarget, peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.4 || 0.2.1-rc.5' } },
+        '/@mkdir-username/dsh-tui/latest': { version: tuiTarget },
+        [`/@mkdir-username/dsh-tui/${tuiTarget}`]: { version: tuiTarget, peerDependencies: { '@deepseek-ai/dsh-app-boot': '0.2.1-rc.4 || 0.2.1-rc.5' } },
         '/@deepseek-ai/dsh': { versions: { '0.2.1-rc.4': {}, '0.2.1-rc.5': {} } },
       })
       const r4CallsBefore = readCalls(fakePnpmMulti.calls).length

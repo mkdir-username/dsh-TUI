@@ -44,7 +44,7 @@ npm install -g @deepseek-ai/dsh
 npm install -g pnpm
 
 # Add the scoped package to the dsh-tui profile
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui
+dsh plugin --profile dsh-tui add @mkdir-username/dsh-tui
 ```
 
 From a checkout, the repository helper wraps the profile command:
@@ -63,11 +63,11 @@ Earlier releases used the unscoped `dsh-cc-tui` package and a `cc-tui` profile:
 - `CC_TUI_*`/`DSH_CC_*` environment variables.
 - a `~/.dsh-cc` data directory.
 
-The current identity is `@deepseek-harness-tui/dsh-tui` in a `dsh-tui` profile,
+The current identity is `@mkdir-username/dsh-tui` in a `dsh-tui` profile,
 using only `DSH_TUI_*` variables and `~/.dsh-tui`. Create the new profile with:
 
 ```sh
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui
+dsh plugin --profile dsh-tui add @mkdir-username/dsh-tui
 dsh --profile dsh-tui
 ```
 
@@ -83,19 +83,19 @@ Once the new profile works:
 
 ## What installation does
 
-On the first `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui`, the official CLI:
+On the first `dsh plugin --profile dsh-tui add @mkdir-username/dsh-tui`, the official CLI:
 
 1. Initializes `$DSH_HOME/profiles/dsh-tui/`. When `DSH_HOME` is unset, the
    default root is normally `~/.dsh`.
 2. Uses `@deepseek-ai/dsh-base` as the first profile bundle.
-3. Installs `@deepseek-harness-tui/dsh-tui` inside the profile with pnpm.
+3. Installs `@mkdir-username/dsh-tui` inside the profile with pnpm.
 4. Reads the package's `dsh.bundle.patch` metadata and adds its
    `cordis.patch.yml` as a composition layer.
 
 The important startup order is:
 
 ```text
-dsh-base -> other bundles -> @deepseek-harness-tui/dsh-tui patch -> user profile patch
+dsh-base -> other bundles -> @mkdir-username/dsh-tui patch -> user profile patch
 ```
 
 - The base supplies agent, model, session, filesystem, shell, policy, and
@@ -185,11 +185,11 @@ diagnostics, a profile plugin inventory, and repair guidance.
   refused).
 - **Outdated launcher**: upgrade first when the profile copy is unreadable or
   too old:
-  `npm install -g --legacy-peer-deps @deepseek-harness-tui/dsh-tui@<version>`.
+  `npm install -g --legacy-peer-deps @mkdir-username/dsh-tui@<version>`.
 - **Run repair commands yourself** (safe mode only lists them):
   - `dsh plugin --profile dsh-tui remove <third-party plugin>` removes
     suspects one by one;
-  - `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@<version>`
+  - `dsh plugin --profile dsh-tui add @mkdir-username/dsh-tui@<version>`
     reinstalls/aligns;
   - `dsh-tui doctor` runs environment diagnostics.
 
@@ -218,7 +218,7 @@ mutually compatible set** across three layers and verifies it; the in-TUI
 `/update` then restarts and resumes the session, while `dsh-tui update` only
 aligns — it neither enters nor restarts the TUI:
 
-1. **The TUI inside the profile**: `dsh plugin --profile dsh-tui update @deepseek-harness-tui/dsh-tui@<version>`.
+1. **The TUI inside the profile**: `dsh plugin --profile dsh-tui update @mkdir-username/dsh-tui@<version>`.
 2. **The global `dsh` engine**: the highest version published on the registry
    inside the target TUI's `dsh-app-boot` peer range, installed into the **same
    global prefix** with the detected package manager (npm `--prefix` /
@@ -305,16 +305,16 @@ downgrade; for an unpublished release it only asks you to wait):
 
 ```sh
 # TUI only
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@latest
+dsh plugin --profile dsh-tui add @mkdir-username/dsh-tui@latest
 # engine
 npm install -g @deepseek-ai/dsh@0.2.2-rc.5
 # or, for a pnpm global layout (first confirm the global group holds dsh
 # alone; a one-package install replaces the whole group and its other commands):
 pnpm add -g @deepseek-ai/dsh@0.2.2-rc.5
 # global launcher
-npm install -g --legacy-peer-deps @deepseek-harness-tui/dsh-tui@latest
+npm install -g --legacy-peer-deps @mkdir-username/dsh-tui@latest
 # or, only after confirming the pnpm global group contains this package alone:
-pnpm add -g --config.auto-install-peers=false @deepseek-harness-tui/dsh-tui@latest
+pnpm add -g --config.auto-install-peers=false @mkdir-username/dsh-tui@latest
 ```
 
 When you launch through the global `dsh-tui` command, the launcher is aligned
@@ -350,7 +350,7 @@ an abnormal prefix).
   to change nothing.
 - To repair a version mismatch, prefer the **exact-version** command from the
   refusal/failure notice (for example
-  `npm install -g @deepseek-harness-tui/dsh-tui@0.8.3`); use `@latest` only for
+  `npm install -g @mkdir-username/dsh-tui@0.8.3`); use `@latest` only for
   routine upgrades — it may be newer than the profile and stay misaligned.
 - pnpm 11+ global installs are grouped: a one-package `pnpm add -g` replaces the
   whole group and removes its other tools. `/update` never recreates multi-member
@@ -564,7 +564,7 @@ the resume hint and exits (issue #60). Upgrade pnpm to 10+ and reinstall:
 
 ```sh
 npm install -g pnpm@latest
-dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@latest
+dsh plugin --profile dsh-tui add @mkdir-username/dsh-tui@latest
 ```
 
 ### The model reports missing credentials

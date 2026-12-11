@@ -88,11 +88,11 @@ try {
   run(bunCommand, [
     '-e',
     [
-      "await import('@deepseek-harness-tui/dsh-tui')",
-      "await import('@deepseek-harness-tui/dsh-tui/extensions')",
-      "await import('./node_modules/@deepseek-harness-tui/dsh-tui/node_modules/@dsh-std/manifest')",
+      "await import('@mkdir-username/dsh-tui')",
+      "await import('@mkdir-username/dsh-tui/extensions')",
+      "await import('./node_modules/@mkdir-username/dsh-tui/node_modules/@dsh-std/manifest')",
       // The math image backend's bundled MathJax must load and typeset.
-      "{ const { createTexToSvg } = await import('./node_modules/@deepseek-harness-tui/dsh-tui/node_modules/@dsh-tui-vendor/mathjax-tex-svg'); if (!createTexToSvg().convert('x^2', false).svg.startsWith('<svg')) throw new Error('MathJax bundle did not typeset') }",
+      "{ const { createTexToSvg } = await import('./node_modules/@mkdir-username/dsh-tui/node_modules/@dsh-tui-vendor/mathjax-tex-svg'); if (!createTexToSvg().convert('x^2', false).svg.startsWith('<svg')) throw new Error('MathJax bundle did not typeset') }",
     ].join(';'),
   ], temporaryRoot)
 

@@ -3,13 +3,13 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@deepseek-harness-tui/dsh-tui"><img alt="npm" src="https://img.shields.io/npm/v/@deepseek-harness-tui/dsh-tui?style=flat-square&color=4b6fff"></a>
+  <a href="https://www.npmjs.com/package/@mkdir-username/dsh-tui"><img alt="npm" src="https://img.shields.io/npm/v/@mkdir-username/dsh-tui?style=flat-square&color=4b6fff"></a>
   <a href="https://github.com/ccch1mneyyy/dsh-TUI"><img alt="Fork of ccch1mneyyy/dsh-TUI" src="https://img.shields.io/badge/fork%20of-ccch1mneyyy%2Fdsh--TUI-263146?style=flat-square"></a>
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-263146?style=flat-square"></a>
   <img alt="Public beta" src="https://img.shields.io/badge/status-public%20beta-7da1de?style=flat-square">
 </p>
 
-# dsh-TUI — a personal fork
+# dsh-TUI — a community fork
 
 dsh-TUI is a terminal UI for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).
 It brings a pixel whale, streaming thinking, live work state, a context bar and a TPS
@@ -18,13 +18,28 @@ cards, images, Mermaid diagrams and LaTeX math, and it drives the DSH, Claude an
 Codex backends behind the same keys. Zero core changes: it consumes only DSH's
 public exports, and an uninstall leaves no patches behind.
 
-This repository is **a personal fork** of
-[ccch1mneyyy/dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI). It tracks upstream
-`v0.20.2` on the DSH `0.2.2-rc.5` line and keeps a set of local changes on top.
-It is not published to npm: the package, the npm release, the Windows installer and
-the issue tracker remain upstream's. What this fork adds is listed under
-[This fork](#this-fork); how it runs on its author's machine is under
-[Development](#development).
+This repository is a community fork of
+[ccch1mneyyy/dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI), published as
+`@mkdir-username/dsh-tui`. It tracks upstream `v0.20.2` on the DSH `0.2.2-rc.5`
+line and carries the changes listed under [This fork](#this-fork) on top. The fork
+has its own version line, npm release, installers and
+[issue tracker](https://github.com/mkdir-username/dsh-TUI/issues); upstream keeps
+its own.
+
+## Install
+
+```sh
+# Install the official CLI and pnpm
+npm install -g @deepseek-ai/dsh pnpm
+
+# Add this fork to a fresh dsh-tui profile
+dsh plugin --profile dsh-tui add @mkdir-username/dsh-tui
+dsh --profile dsh-tui
+```
+
+`/update` inside the TUI moves the profile to the newest fork release and can
+restart in place. Details, the global-install variant and the profile layout are
+in [Getting started](docs/getting-started.en.md).
 
 ## This fork
 
@@ -123,17 +138,20 @@ is [`docs/references.en.md`](docs/references.en.md).
 
 ## Quick start
 
-Three ways in. Only the first one gives you upstream as it ships; the other two
-run this tree.
+Three ways in. The first one installs published releases of this fork; the other
+two run this tree.
 
-**Upstream, from npm.** This installs the released `@deepseek-harness-tui/dsh-tui`,
-not the fork.
+**From npm.** Installs the released `@mkdir-username/dsh-tui` into a `dsh-tui`
+profile (the launcher creates and initializes it; pnpm is required).
 
 ```sh
-npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui
-dsh-tui          # first run auto-initializes the profile; needs pnpm
-dst              # the same program under a short alias
+npm install -g @deepseek-ai/dsh pnpm
+dsh plugin --profile dsh-tui add @mkdir-username/dsh-tui
+dsh --profile dsh-tui
 ```
+
+A global install works too: `npm install -g @deepseek-ai/dsh @mkdir-username/dsh-tui`,
+then `dsh-tui` (or its short alias `dst`).
 
 **This tree.** Clone with the submodule, build, and launch the workspace host.
 
@@ -151,19 +169,18 @@ pnpm tui                           # workspace host; pnpm dev runs the full cycl
 
 ```sh
 cd ~/.dsh/profiles/dsh-tui
-pnpm add "@deepseek-harness-tui/dsh-tui@link:$HOME/Docs/dsh-tui-fork"
+pnpm add "@mkdir-username/dsh-tui@link:$HOME/Docs/dsh-tui-fork"
 pnpm install
 ```
 
-Afterwards `dsh-tui` and `dsh --profile dsh-tui` are the same launcher. A manual
-alternative is `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui`;
-the repo's `install.sh` runs that step and checks the required commands.
+Afterwards `dsh-tui` and `dsh --profile dsh-tui` are the same launcher. The
+repo's `install.sh` runs the profile step and checks the required commands.
 
 <details>
 <summary>Windows installer, updates, restart, safe mode</summary>
 
 **Windows one-click installer (x64).** Download `dsh-tui-setup-win-x64.exe` from
-upstream [Releases](https://github.com/ccch1mneyyy/dsh-TUI/releases) and run it.
+this fork's [Releases](https://github.com/mkdir-username/dsh-TUI/releases) and run it.
 Per-user, no administrator, fully offline, no preinstalled Node or DSH.
 
 **Prerequisites.** [Node.js](https://nodejs.org/en) and
@@ -1411,7 +1428,7 @@ build or read the fork.
 
 - The `dsh-tui` profile depends on this checkout by link, so the TUI comes from
   `pnpm compile` output: `~/.dsh/profiles/dsh-tui/package.json` →
-  `"@deepseek-harness-tui/dsh-tui": "link:$HOME/Docs/dsh-tui-fork"`.
+  `"@mkdir-username/dsh-tui": "link:$HOME/Docs/dsh-tui-fork"`.
 - A managed release runs from `~/.dsh/runtime/current`, not from the working tree:
   `node ~/.dsh/bin/dsh-runtime.mjs prepare --candidate` compiles a candidate;
   `proof --release <candidate> --out <proof.json> --acceptance stop-retry` accepts
@@ -1466,7 +1483,7 @@ always work.
 **Git URL installs are not supported.** The source manifest keeps `@dsh-std/*` as
 workspace deps and `vendor/dsh-std` as a submodule; pnpm ≥11 also refuses git-hosted
 `prepare` scripts. Install the registry package instead:
-`dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui`.
+`dsh plugin --profile dsh-tui add @mkdir-username/dsh-tui`.
 
 </details>
 

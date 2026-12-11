@@ -1,7 +1,7 @@
 {
-  "name": "@deepseek-harness-tui/dsh-tui",
-  "version": "0.20.2",
-  "description": "Interactive terminal interface for DeepSeek Harness agents, sessions and tools.",
+  "name": "@mkdir-username/dsh-tui",
+  "version": "0.21.0",
+  "description": "Interactive terminal interface for DeepSeek Harness agents, sessions and tools. Community fork with extra session, compact-cycle and statusline features.",
   "keywords": [
     "dsh",
     "dsh-tui",
@@ -18,17 +18,23 @@
   ],
   "license": "MIT",
   "author": {
-    "name": "chimney",
-    "url": "https://github.com/ccch1mneyyy"
+    "name": "mkdir-username",
+    "url": "https://github.com/mkdir-username"
   },
+  "contributors": [
+    {
+      "name": "chimney",
+      "url": "https://github.com/ccch1mneyyy"
+    }
+  ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/ccch1mneyyy/dsh-TUI.git"
+    "url": "https://github.com/mkdir-username/dsh-TUI.git"
   },
   "bugs": {
-    "url": "https://github.com/ccch1mneyyy/dsh-TUI/issues"
+    "url": "https://github.com/mkdir-username/dsh-TUI/issues"
   },
-  "homepage": "https://github.com/ccch1mneyyy/dsh-TUI#readme",
+  "homepage": "https://github.com/mkdir-username/dsh-TUI#readme",
   "packageManager": "pnpm@11.21.0",
   "publishConfig": {
     "access": "public"

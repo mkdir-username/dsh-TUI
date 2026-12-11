@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 const repo = fileURLToPath(new URL('..', import.meta.url))
 const recovery = join(repo, 'scripts', 'verify-update-recovery.mjs')
 const { resolveGlobalLauncherTarget } = await import('../lib/types/update.js')
-const packageName = '@deepseek-harness-tui/dsh-tui'
+const packageName = '@mkdir-username/dsh-tui'
 const oldVersion = '0.0.1'
 const isWindows = process.platform === 'win32'
 const tempBase = realpathSync(tmpdir())

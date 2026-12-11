@@ -133,7 +133,7 @@ const PREFIX_CASES: readonly (readonly [string, string, Expected])[] = [
   ['a deeper subpath', `${APP}/channel/extensions`, refused('app-row')],
   ['a sibling whose name merely starts the same', `${APP}-extra`, ALLOWED],
   ['a sibling without the separator', `${APP}x`, ALLOWED],
-  ['the scope alone', '@deepseek-harness-tui', ALLOWED],
+  ['the scope alone', '@mkdir-username', ALLOWED],
   ['the same name in another case', APP.toUpperCase(), ALLOWED],
   ['the same name with leading whitespace', ` ${APP}`, ALLOWED],
   ['the same name with trailing whitespace', `${APP} `, ALLOWED],

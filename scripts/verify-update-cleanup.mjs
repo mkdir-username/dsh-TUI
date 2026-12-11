@@ -47,7 +47,7 @@ try {
   delete process.env.DSH_TUI_UPDATE_LAUNCHER
   symlinkSync(join(repo, 'node_modules'), join(pkg, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir')
   const manifest = join(pkg, 'package.json')
-  const writeVersion = version => writeFileSync(manifest, JSON.stringify({ name: '@deepseek-harness-tui/dsh-tui', version, type: 'module' }))
+  const writeVersion = version => writeFileSync(manifest, JSON.stringify({ name: '@mkdir-username/dsh-tui', version, type: 'module' }))
   writeVersion('1.2.3')
 
   // Transpile the actual dependency closure without changing generated lib/.
@@ -221,15 +221,15 @@ export function readFileSync(...args) {
       // A global package has an external npm bin link/shim, not just a
       // node_modules directory (a local project must never pass this gate).
       const launcherPrefix = join(scratch, 'global', stage.replaceAll(' ', '-'))
-      const launcherDir = join(launcherPrefix, ...(process.platform === 'win32' ? [] : ['lib']), 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+      const launcherDir = join(launcherPrefix, ...(process.platform === 'win32' ? [] : ['lib']), 'node_modules', '@mkdir-username', 'dsh-tui')
       const launcher = join(launcherDir, 'bin', 'dsh-tui.js')
       mkdirSync(dirname(launcher), { recursive: true })
       mkdirSync(join(pkg, 'bin'), { recursive: true })
       writeFileSync(join(pkg, 'bin', 'dsh-tui.js'), 'new launcher')
       writeFileSync(launcher, 'old launcher')
-      writeFileSync(join(launcherDir, 'package.json'), JSON.stringify({ name: '@deepseek-harness-tui/dsh-tui', version: '1.0.0' }))
+      writeFileSync(join(launcherDir, 'package.json'), JSON.stringify({ name: '@mkdir-username/dsh-tui', version: '1.0.0' }))
       if (process.platform === 'win32') {
-        writeFileSync(join(launcherPrefix, 'dsh-tui.cmd'), '@echo off\r\n"%~dp0\\node_modules\\@deepseek-harness-tui\\dsh-tui\\bin\\dsh-tui.js" %*\r\n')
+        writeFileSync(join(launcherPrefix, 'dsh-tui.cmd'), '@echo off\r\n"%~dp0\\node_modules\\@mkdir-username\\dsh-tui\\bin\\dsh-tui.js" %*\r\n')
       } else {
         mkdirSync(join(launcherPrefix, 'bin'), { recursive: true })
         symlinkSync(launcher, join(launcherPrefix, 'bin', 'dsh-tui'))
@@ -273,15 +273,15 @@ export function readFileSync(...args) {
     const controller = new AbortController()
     const pnpmHome = join(scratch, 'pnpm-home')
     const launcherGroup = join(pnpmHome, 'global', 'v11', 'hash')
-    const launcherDir = join(launcherGroup, 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+    const launcherDir = join(launcherGroup, 'node_modules', '@mkdir-username', 'dsh-tui')
     mkdirSync(join(launcherDir, 'bin'), { recursive: true })
     const launcher = join(launcherDir, 'bin', 'dsh-tui.js')
     writeFileSync(launcher, 'old launcher')
-    writeFileSync(join(launcherDir, 'package.json'), JSON.stringify({ name: '@deepseek-harness-tui/dsh-tui', version: '1.0.0' }))
+    writeFileSync(join(launcherDir, 'package.json'), JSON.stringify({ name: '@mkdir-username/dsh-tui', version: '1.0.0' }))
     // The pnpm 11+ installer replaces the whole isolated group, so the group
     // manifest must exist before alignment may run (issue #1844 review R2).
     writeFileSync(join(launcherGroup, 'package.json'), JSON.stringify({
-      dependencies: { '@deepseek-harness-tui/dsh-tui': '1.0.0' },
+      dependencies: { '@mkdir-username/dsh-tui': '1.0.0' },
     }))
     process.argv[1] = launcher
     runner.configure([
@@ -310,13 +310,13 @@ export function readFileSync(...args) {
     replacement.reset()
     const pnpmHome = join(scratch, 'pnpm-cleanup-home')
     const launcherGroup = join(pnpmHome, 'global', 'v11', 'hash')
-    const launcherDir = join(launcherGroup, 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+    const launcherDir = join(launcherGroup, 'node_modules', '@mkdir-username', 'dsh-tui')
     mkdirSync(join(launcherDir, 'bin'), { recursive: true })
     const launcher = join(launcherDir, 'bin', 'dsh-tui.js')
     writeFileSync(launcher, 'old launcher')
-    writeFileSync(join(launcherDir, 'package.json'), JSON.stringify({ name: '@deepseek-harness-tui/dsh-tui', version: '1.0.0' }))
+    writeFileSync(join(launcherDir, 'package.json'), JSON.stringify({ name: '@mkdir-username/dsh-tui', version: '1.0.0' }))
     writeFileSync(join(launcherGroup, 'package.json'), JSON.stringify({
-      dependencies: { '@deepseek-harness-tui/dsh-tui': '1.0.0' },
+      dependencies: { '@mkdir-username/dsh-tui': '1.0.0' },
     }))
     process.argv[1] = launcher
     runner.configure([

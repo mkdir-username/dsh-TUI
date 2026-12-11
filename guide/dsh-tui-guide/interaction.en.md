@@ -337,9 +337,24 @@ Approvals and questions wait on the human and are never released.
 
 - Undelivered messages appear above the editor.
 - `Alt/Option+Up` retrieves the latest one.
+- A steer that cannot join the turn is refused out loud. While the turn is
+  stopping, or the agent is busy with maintenance work, the engine would move the
+  message to the next turn anyway; instead the text is held above the input with
+  the reason, so "steer" never quietly becomes "queue". A message still being
+  assembled (a plugin decision, an `@` file read) when you press `Esc` is held the
+  same way rather than waking the turn you just stopped.
+- "Busy" is the agent's own phase, not the painted turn: a running driver that
+  has not projected its first `turn.start` yet (a session picked up mid-turn, the
+  gap between two turns) and the work an agent does between turns (`maintenance`:
+  a `/compact` cycle, a host job) both count. While the agent is busy, `Enter`
+  steers and `Esc` stops — never the queue and never the rewind gesture.
 - Pressing `Esc` while the model works interrupts the turn and holds the queued
   messages above the input instead of re-sending them; the hint row reads
   `↑ Edit · Ctrl+Enter steer · Esc interrupts and holds the queue`. DSH and Claude behave the same.
+  A `/compact` cycle is cancelled by the same key (the cycle owns its input hold),
+  and work between turns is aborted without keeping the queue away or arming the
+  user stop — no turn was cancelled, so the next message carries no "you stopped
+  your last turn" note.
   After the interrupt nothing continues on its own: a Stop hook's verdict, a finished
   background job, a goal round or a subagent settlement stays queued until your next
   message — background jobs keep running, only their wake is held.
@@ -858,7 +873,16 @@ The command menu merges local commands with the DSH command registry. Type `/` t
 - `/rewind` — time travel, same as double-`Esc` on an empty input.
 - `/tree` — session family tree: every fork branch stitched together; hover previews a node,
   click opens a rewind / fork-here / adopt-branch menu.
-- `/fork` — copy the current session into a resumable twin; the original is untouched.
+- `/fork [name|id]` — copy the current session and continue in the copy; a name or
+  an id copies that stored session instead. A name is searched across the catalog and
+  settled by the command itself: your own workspace first, then the exact wording,
+  then the most recently used, then the newest — a folder name standing in for a
+  missing title never outranks a real one. A name is only settled once the catalog
+  is read in full; a half-read list asks for a retry instead of guessing. The window
+  then switches to the copy, and the session it leaves is parked — a turn that was
+  running there keeps running. Asked for mid-turn, the fork is cut at the last
+  completed turn, so the copy never starts inside a half-written one. If entering
+  the copy is refused, the report prints the one-line command that enters it.
 
 **Status**
 
@@ -978,7 +1002,7 @@ Additional forms:
 - After startup, the TUI checks npm for a newer version in the background and shows a notification when one is available.
 - The check follows the npm registry configuration (`NPM_CONFIG_REGISTRY` or `~/.npmrc`),
   so mirror users see the versions their package manager actually installs.
-- `/update` updates the installed `@deepseek-harness-tui/dsh-tui`, then restarts and
+- `/update` updates the installed `@mkdir-username/dsh-tui`, then restarts and
   resumes the current session automatically; wait for an active turn to finish first.
 - It is only available under a `dsh --profile <name>` launch (source checkouts get an
   unavailable notice), and an already-latest install is reported as such without

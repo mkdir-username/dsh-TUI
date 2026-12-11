@@ -24,7 +24,7 @@
  * `/setup`. The slot is in-process only: nothing is serialized, so there is no
  * stored shape to parse or normalize, and a fresh process starts at step 0.
  *
- * @module @deepseek-harness-tui/dsh-tui/onboardingDraft
+ * @module @mkdir-username/dsh-tui/onboardingDraft
  */
 import type { ProviderModelRef } from './components/onboardingProviderPlan.js'
 

@@ -245,7 +245,7 @@ try {
     'the hint key must carry both languages')
   // A real plugin specifier can outrun any fixture (45 cells here): once it does,
   // the package is cut and only the exits are still assertable.
-  const LONG_PACKAGE = '@deepseek-harness-tui/dsh-tui-subagent-plugin'
+  const LONG_PACKAGE = '@mkdir-username/dsh-tui-subagent-plugin'
   for (const lang of ['zh', 'en']) {
     setLang(lang)
     for (const pkg of [PACKAGE, LONG_PACKAGE]) {

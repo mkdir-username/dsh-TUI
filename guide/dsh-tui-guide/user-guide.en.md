@@ -18,7 +18,7 @@
 
 ```sh
 # Install the CLI + this plugin (the plugin ships its own dsh-tui command)
-npm install -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui
+npm install -g @deepseek-ai/dsh @mkdir-username/dsh-tui
 
 # Start (first run auto-initializes the dsh-tui profile, needs pnpm)
 dsh-tui
@@ -361,7 +361,7 @@ The command menu = built-in commands (aliases included) + DSH registry commands 
 | `/resume` | none | open the **session manager** (workspace + session columns, live filter, pins, cross-workspace): switching just **parks** the outgoing session — it keeps running in the background and the active turn is not interrupted (like `/tree`: neither browsing nor switching cuts a running turn short; on the Claude backend a mid-turn switch is refused instead) |
 | `/home` / `/agentview` / `/bg` | none | the same session manager (`/home`=workspace view · `/agentview`=hosted session state · `/bg`=send to background and open, alias `/background`) |
 | `/tree` | none | session fork tree: hover to preview, click to rewind / fork / switch branch |
-| `/fork` | none | copy the current session into a resumable clone (original unaffected); a DSH copy with history records its source and belongs to the same session family |
+| `/fork` | `<name\|id>` | copy the current session and CONTINUE IN THE COPY — the window switches to it, and the session it left keeps running (its turn is not stopped, it is parked and reachable from `/resume`); a fork asked for mid-turn is cut at the last completed turn, so the half-written turn is not carried into the copy. With a name or id, copy THAT stored session instead — the name is searched across the catalog and settled automatically (own workspace, exact wording, most recently used, then newest) over a fully read list. A copy with history records its source and belongs to the same session family; if entering the copy is refused, the report prints the command that enters it |
 | `/restart` | none | restart the process and resume this session. Allowed mid-turn too: the running turn is interrupted and queued input comes back as held messages with their images (nothing is sent until you press ⏎ on the dock); if a tool ignores the interrupt and the process cannot shut down cleanly, it exits after ~5 s and prints the command that resumes this session |
 | `/kernel` | none | kernel picker: switch between DSH, Codex and the experimental Claude backend; remembers the pick and restarts into a new session (rejected mid-turn); see [Claude backend](claude-backend.en.md) |
 | `/dsh` / `/codex` / `/claude` | none | directly choose the named kernel through the same checks and restart flow as `/kernel`; the current kernel does not restart, a running turn blocks switching, and missing Claude opens the install wizard |
@@ -764,7 +764,7 @@ When dsh exits unexpectedly, safe mode gives a **read-only** environment diagnos
 - **Non-interactive**: `dsh-tui safe --rescue` only reports the verdict (ready exits 0, refused exits 1).
 - **Run the fix commands yourself** (safe mode only lists them):
   - `dsh plugin --profile dsh-tui remove <第三方插件>` remove suspicious plugins.
-  - `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@<版本>`
+  - `dsh plugin --profile dsh-tui add @mkdir-username/dsh-tui@<版本>`
     reinstall to align.
   - `dsh-tui doctor` environment diagnosis.
 

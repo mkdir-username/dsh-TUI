@@ -173,7 +173,7 @@ ${nativeExec ? '' : 'process.execve = undefined'}
 process.stdout.write('UPDATE-DRIVER-PID ' + process.pid + '\\n')
 process.argv = [process.execPath, ${JSON.stringify(originalScript)}, ...${JSON.stringify(args)}]
 globalThis.fetch = async url => {
-  if (String(url).endsWith('/@deepseek-harness-tui/dsh-tui/latest')) return Response.json({ version: ${JSON.stringify(JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).version)} })
+  if (String(url).endsWith('/@mkdir-username/dsh-tui/latest')) return Response.json({ version: ${JSON.stringify(JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).version)} })
   if (String(url).endsWith('/@deepseek-ai/dsh')) return Response.json({ versions: { ${JSON.stringify(before)}: {}, ${JSON.stringify(after)}: {} } })
   throw Error('unexpected registry route ' + url)
 }
@@ -269,7 +269,7 @@ if (mode === 'removed') {
     // A real source package copy is needed: symlinking src would resolve its
     // import.meta.url back to the checkout and bypass standard profile links.
     const profiles = join(scratch, '.dsh', 'profiles')
-    const tui = join(profiles, 'fixture-profile', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+    const tui = join(profiles, 'fixture-profile', 'node_modules', '@mkdir-username', 'dsh-tui')
     cpSync(join(repo, 'src'), join(tui, 'src'), { recursive: true })
     cpSync(join(repo, 'package.json'), join(tui, 'package.json'))
     // The real Windows installer supervisor resolves both files beside this copy.
@@ -300,7 +300,7 @@ import { resolveUpdatePlan, updateTuiAndRestart } from ${JSON.stringify(pathToFi
 process.execve = undefined
 process.argv = [process.execPath, ${JSON.stringify(originalEntry)}, ...${JSON.stringify(args)}]
 globalThis.fetch = async url => {
-  if (String(url).endsWith('/@deepseek-harness-tui/dsh-tui/latest')) return Response.json({ version: ${JSON.stringify(JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).version)} })
+  if (String(url).endsWith('/@mkdir-username/dsh-tui/latest')) return Response.json({ version: ${JSON.stringify(JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8')).version)} })
   if (String(url).endsWith('/@deepseek-ai/dsh')) return Response.json({ versions: { ${JSON.stringify(before)}: {}, ${JSON.stringify(after)}: {} } })
   throw Error('unexpected registry route ' + url)
 }

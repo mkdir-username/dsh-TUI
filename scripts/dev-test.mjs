@@ -93,7 +93,7 @@ try {
     secureDirectory(directory)
   }
 
-  const installed = join(dshHome, 'profiles', 'dsh-tui', 'node_modules', '@deepseek-harness-tui', 'dsh-tui')
+  const installed = join(dshHome, 'profiles', 'dsh-tui', 'node_modules', '@mkdir-username', 'dsh-tui')
   const stampFile = join(devRoot, 'dev-install-cache.json')
   const fast = process.env.DSH_TUI_DEV_FAST === '1'
   let inputs = fast ? devInputHash(repoRoot, devRoot, toolVersions) : undefined

@@ -53,10 +53,10 @@ admission & development guide (`tui-profile/docs/plugin-admission-and-developmen
 
 Also an experimental public surface:
 
-- `@deepseek-harness-tui/dsh-tui/api` (types-only entry).
+- `@mkdir-username/dsh-tui/api` (types-only entry).
 - **Rows inside a preset (experimental, seam VII)**: a bundle changes the `config` of a row
   inside a preset dsh-TUI registers (for example, turning off `standard`'s
-  `compaction-basic` auto-compaction) with a `@deepseek-harness-tui/dsh-tui/preset-patch` row;
+  `compaction-basic` auto-compaction) with a `@mkdir-username/dsh-tui/preset-patch` row;
   see seam VII of the admission and development guide
   (`tui-profile/docs/plugin-admission-and-development.md`).
 - **Side panels (experimental, §18)**: `ctx.tuiPanels.register({ apiVersion:
@@ -68,7 +68,7 @@ Also an experimental public surface:
   descriptor-validated only this phase and not mounted yet**; `sendToChat`
   requires the `panels.chat.attach` grant (a later version) and currently
   always returns `false` with a one-time hint. Types live at
-  `@deepseek-harness-tui/dsh-tui/panels` and `./api`.
+  `@mkdir-username/dsh-tui/panels` and `./api`.
   Panel bodies can use `ui.Markdown` / `ui.CodeBlock` (experimental, narrowed
   wrappers): the first takes a markdown string, the second raw code plus an
   optional language tag (fence length, language-tag sanitising and syntax
@@ -98,10 +98,10 @@ Also an experimental public surface:
   300 ms budget, and a timeout or throw costs only that provider's rows; ≤50 rows
   per provider per query, ≤4 providers per plugin, ≤16 in total; `register`
   throws on malformed input or an exhausted budget, and the disposer is bound to
-  the activation. Types live at `@deepseek-harness-tui/dsh-tui/extensions` and
+  the activation. Types live at `@mkdir-username/dsh-tui/extensions` and
   `./api`; the rule table is seam XV of the
   admission & development guide (`tui-profile/docs/plugin-admission-and-development.md`).
-- The `@deepseek-harness-tui/dsh-tui/test-utils` subpath and
+- The `@mkdir-username/dsh-tui/test-utils` subpath and
   `ctx.tuiPluginHost.grants.corrupt` were removed in the adapter layering
   refactor (#705).
 - **The backend contribution family (`tui.dsh/v1alpha1` `Backend`, seam XIV) has its
