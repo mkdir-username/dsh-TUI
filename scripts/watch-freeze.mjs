@@ -51,7 +51,7 @@ function usage(message) {
 
 /** Cumulative CPU time of the process, in seconds (`ps -o time`, 1s granularity). */
 function cpuSeconds(target) {
-  const text = execFileSync('ps', ['-p', String(target), '-o', 'time='], { encoding: 'utf8' }).trim()
+  const text = execFileSync('ps', ['-p', String(target), '-o', 'time='], { encoding: 'utf8', timeout: 5000 }).trim()
   if (text === '') throw new Error(`no such process: ${target}`)
   const [day, clock] = text.includes('-') ? text.split('-') : [undefined, text]
   const parts = clock.split(':').map(Number)
@@ -64,14 +64,18 @@ function cpuSeconds(target) {
 
 /** PID listening on the inspector port, if any: only one process can hold it. */
 function portOwner(portNumber) {
+  let out
   try {
-    const out = execFileSync('lsof', ['-nP', `-tiTCP:${portNumber}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).trim()
-    const first = out.split('\n').find(line => line.trim() !== '')
-    return first === undefined ? undefined : Number(first)
-  } catch {
-    // lsof exits 1 when nothing listens.
-    return undefined
+    out = execFileSync('lsof', ['-nP', `-tiTCP:${portNumber}`, '-sTCP:LISTEN'], { encoding: 'utf8', timeout: 5000 })
+  } catch (error) {
+    // lsof exits 1 when nothing listens; anything else (missing tool, no
+    // permission to see a foreign listener) means "cannot tell", and a profile
+    // of somebody else's process is worse than no profile.
+    if (error.status === 1 && (error.stdout ?? '').trim() === '') return undefined
+    throw new Error(`cannot tell who owns inspector port ${portNumber}: ${error.message}`)
   }
+  const first = out.split('\n').find(line => line.trim() !== '')
+  return first === undefined ? undefined : Number(first)
 }
 
 function summarizeTrace(file) {
@@ -167,7 +171,7 @@ async function capture(target, windowMs) {
   } else {
     // Exactly one signal: a repeated SIGUSR1 would hit a process we do not own.
     try {
-      execFileSync('kill', ['-USR1', String(target)])
+      execFileSync('kill', ['-USR1', String(target)], { timeout: 5000 })
     } catch (error) {
       throw new Error(`cannot signal pid ${target}: ${error.message}`)
     }
@@ -200,7 +204,8 @@ async function capture(target, windowMs) {
     for (const [requestId] of pending) settle(requestId, { error: reason })
   }
   ws.onmessage = event => {
-    const msg = JSON.parse(event.data)
+    let msg
+    try { msg = JSON.parse(event.data) } catch { return }
     if (msg.id !== undefined) settle(msg.id, msg.error !== undefined ? { error: msg.error } : { result: msg.result })
   }
   ws.onclose = () => failAll(new Error('inspector socket closed'))
@@ -212,17 +217,20 @@ async function capture(target, windowMs) {
     pending.set(requestId, { resolve, reject, timer })
     ws.send(JSON.stringify({ id: requestId, method, params }))
   })
+  let started = false
   try {
     await new Promise((resolve, reject) => {
-      ws.onopen = resolve
-      ws.addEventListener('error', () => reject(new Error('cannot open inspector socket')))
-      setTimeout(() => reject(new Error('inspector socket did not open')), 5000)
+      const timer = setTimeout(() => reject(new Error('inspector socket did not open')), 5000)
+      ws.onopen = () => { clearTimeout(timer); resolve() }
+      ws.addEventListener('error', () => { clearTimeout(timer); reject(new Error('cannot open inspector socket')) })
     })
     await send('Profiler.enable')
     await send('Profiler.setSamplingInterval', { interval: 250 })
     await send('Profiler.start')
+    started = true
     await sleep(windowMs)
     const { profile } = await send('Profiler.stop')
+    started = false
     if (profile === undefined || !Array.isArray(profile.nodes)) throw new Error('inspector returned no profile')
     mkdirSync(outDir, { recursive: true })
     const file = join(outDir, `freeze-${Date.now()}.cpuprofile`)
@@ -231,12 +239,22 @@ async function capture(target, windowMs) {
     topFunctions(profile, 14)
     console.log(`note: the inspector stays open on pid ${target} until that process exits`)
   } finally {
+    // A profile still running on an already hot process adds the overhead we
+    // are there to measure, so stopping it is worth one best-effort attempt.
+    if (started) {
+      try { await send('Profiler.stop') } catch { /* the socket may be gone */ }
+    }
     ws.close()
   }
 }
 
 if (arg('trace') !== undefined) {
-  summarizeTrace(String(arg('trace')))
+  const traceFile = String(arg('trace'))
+  try {
+    summarizeTrace(traceFile)
+  } catch (error) {
+    usage(`cannot read ${traceFile}: ${error.message}`)
+  }
 } else if (arg('pid') === undefined) {
   usage('either --pid or --trace is required')
 } else {
@@ -245,6 +263,7 @@ if (arg('trace') !== undefined) {
   const windowMs = Number(arg('window', '6000'))
   const pollMs = Number(arg('poll', '5000'))
   if (!Number.isInteger(target) || target <= 0) usage(`invalid --pid ${arg('pid')}`)
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) usage(`invalid PORT ${process.env.PORT}`)
   if (!Number.isFinite(threshold) || threshold <= 0 || threshold > 100) usage(`invalid --threshold ${arg('threshold')}`)
   if (!Number.isFinite(windowMs) || windowMs < 1000) usage(`invalid --window ${arg('window')}`)
   if (!Number.isFinite(pollMs) || pollMs < 500) usage(`invalid --poll ${arg('poll')}`)
