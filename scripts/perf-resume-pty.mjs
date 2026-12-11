@@ -28,6 +28,10 @@ const quietMs = Number(opt('--quiet-ms', '700'))
 // `--tui-lib <dir>` swaps the installed package's build for a working tree's
 // `lib`, so the same probe measures before and after a source change.
 const tuiLib = opt('--tui-lib', undefined)
+// `--runtime-root <dir>` boots a different (isolated or cloned) runtime root
+// instead of the installed one, so a candidate release can be measured
+// without publishing it.
+const runtimeRoot = opt('--runtime-root', undefined)
 
 const executable = name => {
   const found = (process.env.PATH ?? '').split(delimiter).map(dir => join(dir, name)).find(existsSync)
@@ -128,9 +132,9 @@ async function once(rep) {
   // The launcher boots the managed runtime release; link it read-only instead
   // of copying, so the probe measures the same build a user runs.
   for (const shared of ['runtime', 'bin']) {
-    if (existsSync(join(sourceHome, shared))) symlinkSync(join(sourceHome, shared), join(dshHome, shared), 'dir')
+    const from = shared === 'runtime' && runtimeRoot !== undefined ? runtimeRoot : join(sourceHome, shared)
+    if (existsSync(from)) symlinkSync(from, join(dshHome, shared), 'dir')
   }
-
   const sessionDir = join(dshHome, 'sessions', target.workspace, target.id)
   mkdirSync(sessionDir, { recursive: true })
   const copiedLog = join(sessionDir, 'session.v4.jsonl.zstd')
@@ -147,6 +151,9 @@ async function once(rep) {
     TERM: 'xterm-256color',
     NODE_ENV: 'production',
   }
+  // The launcher picks the release through DSH_RUNTIME_ROOT: point it at the
+  // linked root so an isolated or cloned release is the one that boots.
+  if (runtimeRoot !== undefined) env.DSH_RUNTIME_ROOT = join(dshHome, 'runtime')
   for (const key of ['DSH_TUI_RESUME_SESSION', 'DSH_TUI_RESTART_CHILD', 'DSH_TUI_RESTART_SESSION']) delete env[key]
 
   const startedAt = performance.now()
