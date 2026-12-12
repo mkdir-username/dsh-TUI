@@ -194,6 +194,9 @@ function makeAgent(id: string, sessionEvents: readonly unknown[], captured: { fo
     // interruptAndDeliver aborts before re-queueing.
     cancel() { captured.cancelCalls += 1 },
     inbox: { remove: () => true },
+    // The host's own idle promise: a queued /compact waits on it, and every
+    // real Agent serves one.
+    whenIdle: async () => {},
   }
 }
 
@@ -500,6 +503,13 @@ await sleep(800)
     await settled(() => captured.cancelCalls === cancelBefore + 2
       && captured.followupTexts.some(text => text.includes('终止后新插队'))),
     JSON.stringify({ cancelCalls: captured.cancelCalls, followups: captured.followupTexts }))
+  // The fake agent never retires the turn this abort stopped. An abort in
+  // flight is live by definition and outranks every idle meaning the later
+  // blocks drive (Esc → the rewind picker, a /compact cycle), so settle the
+  // driver the way a real backend does before moving on.
+  ;(ctx as unknown as { emit(event: string, ...args: unknown[]): void }).emit(
+    'agent/status', { agent: liveAgent, status: 'idle' },
+  )
 }
 
 // ── 3. tui/input crash isolation ────────────────────────────────────────

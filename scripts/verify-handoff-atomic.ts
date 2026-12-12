@@ -241,7 +241,7 @@ const stateTmp = mkdtempSync(join(tmpdir(), 'verify-handoff-atomic-'))
     resolveRestartScript(hostEntry, present(join(root, 'current', 'node_modules', 'host-entry.js'))) === join(root, 'current', 'node_modules', 'host-entry.js'))
   const source = readFileSync(new URL('../src/update.ts', import.meta.url), 'utf8')
   check('restart entry: restartTui resolves the entry BEFORE the spawn log',
-    /restartArgv\(\{[\s\S]{0,900}resolveRestartScript\([\s\S]{0,900}spawning replacement/.test(source))
+    /restartArgv\(\{[\s\S]{0,900}resolveRestartScript\([\s\S]{0,900}preparing replacement/.test(source))
 }
 
 // ── e2e：真进程父/子角色（argv/env 复刻生产 spawn 链）────────────────────

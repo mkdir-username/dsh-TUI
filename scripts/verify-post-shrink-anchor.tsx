@@ -19,9 +19,9 @@ process.env.NODE_ENV = 'production'
 process.env.FORCE_COLOR = '3'
 process.env.DSH_TUI_THEME = 'dark'
 process.env.DSH_TUI_LANG = 'zh'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import type { Channel, ChatRow } from '../src/dsh-adapter/channel.js'
 import type { ListGeometryNote, ScrollGeometryNote } from '../src/ink/geometry-trace.js'
 
@@ -230,7 +230,7 @@ bump()
 const converged = await settled(() => {
   const frame = lastFrame()
   return frame !== undefined && frame.scrollHeight < heightBeforeRemoval &&
-    frame.scrollTop <= frame.maxScroll && frame.sticky &&
+    frame.scrollTop <= frame.maxScroll &&
     viewportLines(term).some(line => line.includes('SETTLED TAIL'))
 })
 check('同宽真实收缩会收敛到可达底部', converged, JSON.stringify({
@@ -239,6 +239,26 @@ check('同宽真实收缩会收敛到可达底部', converged, JSON.stringify({
   sticky: lastFrame()?.sticky,
   tail: viewportLines(term).some(line => line.includes('SETTLED TAIL')),
 }))
+// The reader wheeled up before the shrink: clamping the view to the reachable
+// bottom is correct, re-arming the follow behind their back is not (the
+// renderer's intentUp guard). The forensics log names every silent re-attach,
+// so an unexpected one cannot hide behind a plausible sticky flag.
+const forensics = join(homedir(), '.dsh-tui', 'scroll-forensics.jsonl')
+let reattached = false
+if (existsSync(forensics)) {
+  for (const line of readFileSync(forensics, 'utf8').split('\n')) {
+    if (line === '') continue
+    try {
+      const record = JSON.parse(line) as { pid?: number, cause?: string }
+      if (record.pid === process.pid && record.cause === 'sticky-restore') reattached = true
+    } catch {
+      // A torn tail line belongs to another process's interrupted write.
+    }
+  }
+}
+check('a wheel-up survives the shrink: the follow stays off',
+  lastFrame()?.sticky === false && !reattached,
+  `sticky=${lastFrame()?.sticky} reattached=${reattached}`)
 console.log('\nRendered screen:\n' + viewportLines(term).join('\n'))
 
 await instance.unmount()

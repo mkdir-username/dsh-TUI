@@ -379,7 +379,11 @@ try {
         prepare: async (_capture: unknown, _create: unknown) => { prepared = true; return createDshSession({} as never, { agent, dispose: async () => {} } as never) }, abandon: async () => {} } as never,
       settleCompaction: async () => {}, notify: noop, adoptForkedAgent: () => 'child', notifySessionSwitched: noop,
     })
-    assert.equal(await rewind(String(child.id), child.seq - 1, 'fork'), '')
+    // The action reports the forked child AND the draft it would have restored;
+    // a fork never restores text, so the draft stays empty.
+    const forked = await rewind(String(child.id), child.seq - 1, 'fork')
+    assert.equal(typeof forked?.childId, 'string')
+    assert.equal(forked?.text, '')
     assert.equal(prepared, true, 'cross-session fork reads through handle API')
     owner.dispose()
   } finally { await plugin.dispose() }

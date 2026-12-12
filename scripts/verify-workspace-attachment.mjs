@@ -171,7 +171,7 @@ assert.match(
   'a launch-time resume that succeeds hands the session to the agent registry',
 )
 assert.equal(
-  [...channel.matchAll(/await attachSessionToWorkspace\(ctx, (?:state\.cwd|targetCwd|deps\.cwd\(\)|handle\.agent\.session\.header\.cwd \?\? state\.cwd|sourceCwd), (?:SessionId\(sessionId\)|childId|sessionId)\)/g)].length,
+  [...channel.matchAll(/await attachSessionToWorkspace\(ctx, (?:state\.cwd|targetCwd|deps\.cwd\(\)|handle\.agent\.session\.header\.cwd \?\? state\.cwd|sourceCwd|fork\.cwd), (?:SessionId\(sessionId\)|childId|sessionId)\)/g)].length,
   7,
   'rewind, /resume, /new, tree rewindToNode, /fork, and agent-view background paths all attach ownership across extracted actions',
 )
