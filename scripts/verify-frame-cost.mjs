@@ -22,9 +22,13 @@
  * fixed size; this covers the slope across sizes.
  *
  * Baseline, not an aspiration: `scripts/frame-cost.baseline.json` records the
- * current slope so a regression fails the gate today, and `targetRatio` names
- * the contract (near-flat) that the fix has to reach before the ratio becomes
- * a judgement again. `UPDATE_BASELINE=1` rewrites the slope.
+ * current slope so a regression fails the gate today, and
+ * `targetSlopePer1000Rows` names the contract the O(rows) work has to reach.
+ * The two are printed separately and only the regression ceiling is judged:
+ * the target is where the fix is going, not a state the tree is already in.
+ * `ratio` is printed as a diagnostic and never judged — it rises when the
+ * constant part of a frame falls, so a ratio threshold and a slope target
+ * contradict each other. `UPDATE_BASELINE=1` rewrites the slope.
  *
  * The reproducer runs at a 32ms cadence here, not its default 16ms: at 12k
  * rows a frame costs about the 16ms budget, so a paint straddles a driver tick
@@ -124,6 +128,13 @@ for (const field of ['rowsSmall', 'rowsLarge', 'turnsSmall', 'turnsLarge']) {
 if (baseline.rowsLarge <= baseline.rowsSmall) {
   refuse(`baseline rows are not increasing: ${baseline.rowsSmall} → ${baseline.rowsLarge}`)
 }
+// The aspiration lives in the file beside the regression ceiling, not in prose:
+// the ceiling answers "did today get worse", the target answers "is the per-row
+// term gone". They are different questions and used to be one number.
+const target = baseline.targetSlopePer1000Rows
+if (!Number.isFinite(target) || target < 0) {
+  refuse(`baseline has no usable targetSlopePer1000Rows: ${baselinePath}`)
+}
 
 // Interleaved pairs, one size after the other: whatever the machine is doing
 // while a pair runs lands on both halves, so the pair is comparable even when
@@ -149,10 +160,12 @@ const ratio = large.ms / Math.max(0.1, small.ms)
 const ceiling = baseline.slopePer1000Rows * (1 + TOLERANCE)
 
 console.log(`rows ${baseline.rowsSmall}→${baseline.rowsLarge}: ${small.ms.toFixed(1)}ms → ${large.ms.toFixed(1)}ms per frame`)
-console.log(`slope=${slope.toFixed(3)}ms/1000rows baseline=${baseline.slopePer1000Rows.toFixed(3)} ceiling=${ceiling.toFixed(3)} tolerance=${TOLERANCE}`)
+console.log(`slope=${slope.toFixed(3)}ms/1000rows baseline=${baseline.slopePer1000Rows.toFixed(3)} ceiling=${ceiling.toFixed(3)} target=${target.toFixed(3)} tolerance=${TOLERANCE}`)
 console.log(`pairs=${slopes.map(value => value.toFixed(2)).join(' ')} (each pair's slope, not judged: the large half drifts)`)
-console.log(`ratio=${ratio.toFixed(2)} target=${baseline.targetRatio.toFixed(2)} (reported until the per-row term is gone)`)
+console.log(`ratio=${ratio.toFixed(2)} (diagnostic only: it rises when the frame constant falls, so it cannot be a threshold)`)
 console.log(`frames=${small.frames}→${large.frames} core=${small.core}%→${large.core}%`)
+if (slope <= target) console.log(`target met: ${slope.toFixed(3)} ≤ ${target.toFixed(3)} ms per 1000 rows`)
+else console.log(`target missed: ${slope.toFixed(3)} > ${target.toFixed(3)} ms per 1000 rows (still a regression gate, not yet the contract)`)
 
 if (!Number.isFinite(slope) || !Number.isFinite(ratio)) refuse('measurements are not finite: nothing was judged')
 

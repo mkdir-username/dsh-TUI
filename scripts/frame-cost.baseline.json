@@ -1,11 +1,11 @@
 {
-  "version": 3,
+  "version": 4,
   "turnsSmall": 750,
   "turnsLarge": 3000,
   "rowsSmall": 3000,
   "rowsLarge": 12000,
   "slopePer1000Rows": 0.789,
+  "targetSlopePer1000Rows": 0.25,
   "ratio": 1.83,
-  "targetRatio": 1.3,
-  "note": "2026-12-11: 8.6ms/frame at 3000 rows and 15.7 at 12000, measured at a 32ms driver cadence with the cheapest of three samples per size, so 0.789ms per 1000 rows. The same tree measured 0.57-0.91 across runs, because the constant part of a frame follows machine load, so the tolerance is 50%. targetRatio is the contract for the fix that removes the per-row term."
+  "note": "2026-12-11: 8.6ms/frame at 3000 rows and 15.7 at 12000, measured at a 32ms driver cadence with the cheapest of three samples per size, so 0.789ms per 1000 rows. The same tree measured 0.57-0.91 across runs, because the constant part of a frame follows machine load, so the regression tolerance is 50%. slopePer1000Rows is the regression ceiling, not the goal: targetSlopePer1000Rows (0.25, i.e. a quarter of the per-row term) is the contract the O(rows) work has to reach. ratio is printed as a diagnostic and is never judged: it rises when the constant part of a frame falls, so the two thresholds would contradict each other."
 }
