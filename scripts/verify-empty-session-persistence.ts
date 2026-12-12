@@ -481,8 +481,27 @@ async function verify(compression: 'zstd' | 'none'): Promise<SessionId> {
       const seededNotice = notices.at(-1) ?? ''
       assert.equal(isUnstoredFreshSession(seededChild.agent.session), false, 'a source with real content still takes the seeded branch')
       assert.equal(existsSync(artifact(seededChild.agent.session)), true, '…and its child still publishes the copied prefix')
-      assert.equal(seededNotice.includes(`--resume ${seededId}`) || seededNotice.includes(`DSH_TUI_RESUME_SESSION=${seededId}`), true, '…and the notice still says how to enter it')
-      assert.deepEqual((await stored(seededChild.agent.session)).slice(0, usedEvents.length), usedEvents, 'the copied prefix is byte for byte the source log')
+      // Three legitimate entry forms, all naming the full id: the launcher command,
+      // the POSIX env prefix, and the in-TUI `/resume` the notice falls back to when
+      // the command would not fit the toast row (session-fork.ts: NOTICE_COLUMNS).
+      assert.equal(
+        seededNotice.includes(`--resume ${seededId}`)
+          || seededNotice.includes(`DSH_TUI_RESUME_SESSION=${seededId}`)
+          || seededNotice.includes(`/resume ${seededId}`),
+        true,
+        '…and the notice still says how to enter it',
+      )
+      // A seed replays the source log with every `agent/inbox/spliced` turned into
+      // a no-op (compat/liveSession.ts: withoutQueuedInput): the place stays,
+      // because sequence numbers are array indices, while the parent's unconsumed
+      // queue must not ride into the copy. So the copy is the source log under
+      // that one rule — and the rule itself is asserted, not just tolerated.
+      const expectedPrefix = usedEvents.map(event => (event as { type: string }).type === 'agent/inbox/spliced'
+        ? { ...event, data: { target: (event as unknown as { data: { target: unknown } }).data.target, start: 0, inserted: [] } }
+        : event)
+      const storedPrefix = (await stored(seededChild.agent.session)).slice(0, usedEvents.length)
+      assert.deepEqual(storedPrefix, expectedPrefix, 'the copied prefix is the source log with the queued input no-opped')
+      assert.equal(expectedPrefix.some(event => ((event as { data?: { inserted?: readonly unknown[] } }).data?.inserted?.length ?? 0) > 0), false, 'no parent queue entry rides into the copy')
       console.log('PASS /fork on an on-disk shell: no resume command, no child log, and a used source still seeds')
 
       if (negativeControls) {
@@ -908,8 +927,12 @@ async function verifyCutPolicyReplay(): Promise<void> {
     assert.ok(await settled(() => existsSync(artifact(seededChild.agent.session))), '(C) which publishes the copied prefix')
     assert.deepEqual(
       (await stored(seededChild.agent.session)).slice(0, talker.agent.session.snapshotEvents().length),
-      talker.agent.session.snapshotEvents(),
-      '(C) the copied prefix is byte for byte the source log',
+      // Same seed rule as above: the source log with every queued-input splice
+      // no-opped (compat/liveSession.ts: withoutQueuedInput).
+      talker.agent.session.snapshotEvents().map(event => (event as { type: string }).type === 'agent/inbox/spliced'
+        ? { ...event, data: { target: (event as unknown as { data: { target: unknown } }).data.target, start: 0, inserted: [] } }
+        : event),
+      '(C) the copied prefix is the source log with the queued input no-opped',
     )
     console.log('PASS CR-1 /fork reverse: a source with real content is unchanged, policy included')
 

@@ -89,7 +89,18 @@ for (const guardedStream of [process.stdin, process.stdout, process.stderr]) {
 process.prependListener('uncaughtException', (error: { code?: string }) => {
   const code = error?.code
   if (code !== 'EIO' && code !== 'EPIPE') {
-    if (process.listenerCount?.('uncaughtException') <= 1) process.exit(1)
+    // The dsh-app-boot reporter owns everything else — but when nothing else is
+    // listening (a bare host entry, a harness that imports this module) an exit
+    // with no line at all hides the cause from whoever reads the run.
+    if (process.listenerCount?.('uncaughtException') <= 1) {
+      try {
+        const detail = error instanceof Error ? error.stack ?? error.message : String(error)
+        process.stderr.write(`dsh-tui: uncaught exception\n${detail}\n`)
+      } catch {
+        // A dead stream must not stop the exit below.
+      }
+      process.exit(1)
+    }
     return
   }
   leavePtyLost(error)
