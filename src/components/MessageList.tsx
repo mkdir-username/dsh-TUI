@@ -597,8 +597,13 @@ export function MessageList({
   // and a folded run REMOVES its members from the visible window. One
   // allocation-free pass over the row list (only job rows feed the hash).
   let jobsSig = (expanded ? 1 : 0) * 7 + (jobGroupFold === 'always' ? 1 : jobGroupFold === 'never' ? 2 : 3)
+  // The fold divider's condition rides along: "did any row get folded away"
+  // was a second full pass (an arrow call per row) for a boolean this pass
+  // already has the row in hand for.
+  let anyFolded = false
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!
+    if (row.folded === true) anyFolded = true
     if (row.kind !== 'job' || row.job === undefined) continue
     jobsSig = (jobsSig * 33 + row.id + jobStatusCode(row.job.status) + (expandedRows.has(row.id) ? 7 : 0)) | 0
   }
@@ -1653,7 +1658,7 @@ export function MessageList({
 
   return (
     <>
-      {(olderHistory === true || rows.some(row => row.folded)) && (
+      {(olderHistory === true || anyFolded) && (
         <ClickableDivider title={t('load-earlier')} onClick={onLoadOlder} />
       )}
       {!showAll && hiddenCount > 0 && (
