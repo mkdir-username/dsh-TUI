@@ -5,8 +5,13 @@
  * resume of a long session is exactly what users call "opening lags". This
  * probe launches the installed profile against a COPY of a session log in an
  * isolated HOME, so the drift healer can rewrite at will without touching the
- * user's store, and reports time to first paint, time to quiet and time to a
- * clean exit — plus p50/p95 over repeats.
+ * user's store, and reports time to first paint, time to session adoption, time
+ * to a usable prompt and time to a clean exit — plus p50/p95 over repeats.
+ *
+ * Readiness is certified, never guessed: the probe fails when the requested
+ * session is not the adopted one, when the first-launch wizard stays open, when
+ * the prompt does not paint or when `/quit` is not accepted. A run that cannot
+ * reach the prompt is a FAIL, not a quiet measurement.
  *
  * Run: node scripts/perf-resume-pty.mjs [--session <id>] [--reps 5] [--keep]
  * Env: DSH_TUI_NODE_PTY for hosts where node-pty does not resolve from dsh.
@@ -15,6 +20,15 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, 
 import { homedir, tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { createRequire } from 'node:module'
+import xterm from '@xterm/headless'
+import { viewportLines } from './lib/term-test.mjs'
+
+// Readiness is a state of the screen and of the injection endpoint, never a
+// pause in the output stream: the first-launch wizard in an isolated HOME
+// paints and then goes quiet, which is indistinguishable from a settled
+// conversation when only byte timing is watched.
+const PROMPT = '\u276f'
+const WIZARD_TITLE = 'Welcome to dsh-TUI'
 
 const argv = process.argv.slice(2)
 const flag = name => argv.indexOf(name)
@@ -24,7 +38,6 @@ const opt = (name, fallback) => {
 }
 const reps = Number(opt('--reps', '5'))
 const keep = flag('--keep') >= 0
-const quietMs = Number(opt('--quiet-ms', '700'))
 // `--tui-lib <dir>` swaps the installed package's build for a working tree's
 // `lib`, so the same probe measures before and after a source change.
 const tuiLib = opt('--tui-lib', undefined)
@@ -42,9 +55,28 @@ const dshEntry = realpathSync(executable('dsh'))
 
 const pty = (() => {
   const override = process.env.DSH_TUI_NODE_PTY
-  const anchors = override === undefined
-    ? [dshEntry, executable('dsh'), join(dirname(dshEntry), '..', '..', '..'), process.cwd()]
-    : [override]
+  if (override !== undefined) return createRequire(override)('node-pty')
+  // node-pty is a native dependency of the installed dsh, not of this
+  // repository. A launcher shim sits in `<prefix>/bin` while the packages it
+  // loads live beside that directory, so resolution has to leave the shim's
+  // own folder: `<prefix>/node_modules`, `<prefix>/lib/node_modules` (npm
+  // prefix) and `<prefix>/install/global/node_modules` (bun) are the shapes a
+  // global install takes. Both the PATH entry and its real target are walked:
+  // bun's entry is a symlink out of its install, so only the entry names the
+  // prefix.
+  const shim = executable('dsh')
+  const anchors = [shim, join(process.cwd(), 'index.js')]
+  const starts = [dirname(shim), dirname(realpathSync(shim))]
+  for (let dir of starts) {
+    for (let depth = 0; depth < 4; depth += 1) {
+      anchors.push(join(dir, 'node_modules', 'index.js'))
+      anchors.push(join(dir, 'lib', 'node_modules', 'index.js'))
+      anchors.push(join(dir, 'install', 'global', 'node_modules', 'index.js'))
+      const parent = dirname(dir)
+      if (parent === dir) break
+      dir = parent
+    }
+  }
   const tried = []
   for (const anchor of anchors) {
     try { return createRequire(anchor)('node-pty') } catch (error) { tried.push(`${anchor}: ${error.message}`) }
@@ -157,6 +189,8 @@ async function once(rep) {
   for (const key of ['DSH_TUI_RESUME_SESSION', 'DSH_TUI_RESTART_CHILD', 'DSH_TUI_RESTART_SESSION']) delete env[key]
 
   const startedAt = performance.now()
+  const terminal = new xterm.Terminal({ cols: 100, rows: 32, scrollback: 1000, allowProposedApi: true })
+  const screen = () => viewportLines(terminal).join('\n')
   const child = pty.spawn(process.execPath, [dshEntry, '--profile', 'dsh-tui', '--resume', target.id], {
     name: 'xterm-256color', cols: 100, rows: 32, cwd: process.cwd(), env,
   })
@@ -168,55 +202,107 @@ async function once(rep) {
   child.onData(data => {
     bytes += data.length
     output = (output + data).slice(-8000)
+    terminal.write(data)
     const now = performance.now()
     if (firstByte === 0) firstByte = now - startedAt
     lastByte = now
   })
   child.onExit(event => { exit = event })
 
-  // quiet: no output for quietMs after the first byte, or an early exit
-  const deadline = startedAt + 120_000
-  while (performance.now() < deadline) {
-    if (exit !== undefined) break
-    if (firstByte > 0 && performance.now() - lastByte >= quietMs) break
-    await sleep(25)
+  // Readiness, not silence. The requested session must be the adopted one, the
+  // first-launch wizard must be gone and the prompt must be painted: silence
+  // arrives earlier, while the transcript is still being assembled, so a pause
+  // in the byte stream reports a mid-startup moment as the usable screen.
+  const discovery = join(root, '.dsh-tui', 'inject', 'servers.json')
+  const servers = () => {
+    try { return JSON.parse(readFileSync(discovery, 'utf8')) } catch { return [] }
   }
-  const toQuiet = performance.now() - startedAt
-  const crashedEarly = exit !== undefined
+  const waitUntil = async (pred, timeoutMs) => {
+    const until = performance.now() + timeoutMs
+    while (performance.now() < until) {
+      if (exit !== undefined) return false
+      if (pred()) return true
+      await sleep(25)
+    }
+    return false
+  }
+  const waitExit = async timeoutMs => {
+    const until = performance.now() + timeoutMs
+    while (performance.now() < until && exit === undefined) await sleep(25)
+    return exit !== undefined
+  }
+
+  const adoptedOk = await waitUntil(() => servers().some(record => record.sessionId === target.id), 60_000)
+  const adoptMs = Math.round(performance.now() - startedAt)
+
+  // The injection endpoint appears with the adoption, which in an isolated HOME
+  // is also when the first-launch wizard opens over the prompt. An Esc that
+  // lands before the wizard binds its keys is dropped: repeat until it closes.
+  if (adoptedOk && screen().includes(WIZARD_TITLE)) {
+    for (let attempt = 0; attempt < 10 && screen().includes(WIZARD_TITLE); attempt += 1) {
+      child.write('\x1b')
+      await waitUntil(() => !screen().includes(WIZARD_TITLE), 500)
+    }
+  }
+  const wizardClosed = !screen().includes(WIZARD_TITLE)
+
+  const promptOk = adoptedOk && await waitUntil(() => screen().includes(PROMPT), 15_000)
+  const readyMs = Math.round(performance.now() - startedAt)
+  const lastOutputMs = Math.round(lastByte - startedAt)
 
   let toExit = 0
   let silentTailMs = 0
-  if (!crashedEarly) {
+  let quitEchoed = false
+  let exited = exit !== undefined
+  if (adoptedOk && wizardClosed && promptOk) {
     child.write('/quit')
-    await sleep(300)
-    child.write('\r')
-    const exitDeadline = performance.now() + 30_000
-    while (performance.now() < exitDeadline && exit === undefined) await sleep(25)
-    toExit = performance.now() - startedAt
+    quitEchoed = await waitUntil(() => screen().includes('/quit'), 5000)
+    if (quitEchoed) {
+      child.write('\r')
+      exited = await waitExit(20_000)
+    }
+    toExit = Math.round(performance.now() - startedAt)
     // How much of the shutdown was spent with no terminal output at all: a long
     // silent tail means the process waits on something instead of working.
-    silentTailMs = performance.now() - lastByte
-    if (exit === undefined) { child.kill(); await sleep(300) }
-    if (exit === undefined) child.kill('SIGKILL')
+    silentTailMs = Math.round(performance.now() - lastByte)
   }
+  const accepted = adoptedOk && wizardClosed && promptOk && quitEchoed && exited && exit?.exitCode === 0
 
   const logBytes = existsSync(copiedLog) ? readFileSync(copiedLog).length : 0
   const result = {
     rep,
+    accepted,
+    adoptedOk,
+    wizardClosed,
+    promptOk,
+    quitEchoed,
     firstPaintMs: Math.round(firstByte),
-    quietMs: Math.round(toQuiet),
-    exitMs: Math.round(toExit),
+    adoptMs,
+    readyMs,
+    lastOutputMs,
+    exitMs: toExit,
     bytes,
     exitCode: exit?.exitCode ?? null,
     logBytes,
     logUnchanged: logBytes === readFileSync(target.log).length,
-    silentTailMs: Math.round(silentTailMs),
+    silentTailMs,
   }
+  const finalScreen = screen()
+  const records = servers()
+  if (exit === undefined) {
+    child.kill()
+    if (!await waitExit(3000)) child.kill('SIGKILL')
+  }
+  terminal.dispose()
   if (!keep) rmSync(root, { recursive: true, force: true })
   else console.log(`kept HOME at ${root}`)
-  if (result.exitCode !== 0) {
+  if (!accepted) {
     console.log(`--- output tail (rep ${rep}) ---`)
     console.log(output.replace(/\u001b\[[0-9;?]*[a-zA-Z]/g, '').slice(-2500))
+    console.log(`--- screen (rep ${rep}) ---`)
+    console.log(finalScreen)
+    console.log(`--- injection records (rep ${rep}) ---`)
+    console.log(JSON.stringify(records))
     console.log('--- end ---')
   }
   return result
@@ -233,13 +319,13 @@ const quartile = (values, q) => {
   const sorted = [...values].sort((a, b) => a - b)
   return sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * q))]
 }
-for (const key of ['firstPaintMs', 'quietMs', 'exitMs']) {
+for (const key of ['firstPaintMs', 'adoptMs', 'readyMs', 'exitMs']) {
   const values = results.map(r => r[key])
   console.log(`${key.padEnd(13)} p50=${quartile(values, 0.5)} p95=${quartile(values, 0.95)} min=${Math.min(...values)} max=${Math.max(...values)}`)
 }
-const bad = results.filter(r => r.exitCode !== 0)
+const bad = results.filter(r => r.exitCode !== 0 || !r.accepted)
 if (bad.length > 0) {
-  console.log(`FAIL ${bad.length}/${results.length} reps exited non-zero: ${JSON.stringify(bad)}`)
+  console.log(`FAIL ${bad.length}/${results.length} reps did not resume: ${JSON.stringify(bad)}`)
   process.exit(1)
 }
 console.log('resume probe PASS')
