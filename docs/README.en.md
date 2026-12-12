@@ -29,6 +29,7 @@ These eleven pages ship inside the package.
 | --- | --- |
 | [architecture.en.md](architecture.en.md) | Layers, runtime flow, limitations |
 | [contributing.en.md](contributing.en.md) | The shared development contract: layout, gates, verification |
+| [performance-spike.en.md](performance-spike.en.md) | Where a long session costs time, what is gated, and what was not measured |
 | [releasing.en.md](releasing.en.md) | The three shipping lanes: push, package release, managed runtime |
 | [session-mount-runtime.en.md](session-mount-runtime.en.md) | How a session is mounted and torn down |
 | [agent-session-api.en.md](agent-session-api.en.md) | The stdio MCP server behind `dst session` |
