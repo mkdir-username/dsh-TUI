@@ -736,6 +736,11 @@ const GROUPS = {
     // frame stopped: a full pass per frame made a frame's cost follow the
     // session's length. The counter is the assertion, not the clock.
     ["verify-last-user-row", ['node', '--import', 'tsx/esm', 'scripts/verify-last-user-row.ts']],
+    // A delta re-projects the row it touched, not the whole transcript: the
+    // snapshot retains the previous copies and detaches only marked rows, and a
+    // revision that changes no row returns the same frozen array. Counted
+    // probes, not a clock: "how many rows did this revision touch" is exact.
+    ["verify-read-view-delta-cost", ['node', '--import', 'tsx/esm', 'scripts/verify-read-view-delta-cost.ts']],
     // Memory across transcript sizes: the frame gate above cannot see the rows
     // themselves. Peak RSS is sampled by the gate from outside the reproducer so
     // the frame's own cpu/frame number keeps its meaning; the slope sits in the
