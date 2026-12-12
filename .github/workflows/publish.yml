@@ -1,6 +1,8 @@
 name: Publish
 
-# 发版入口：推送 v* 标签（git tag v0.4.2 && git push origin v0.4.2）。
+# 发版入口：推送 v* 标签（git tag vX.Y.Z && git push mine vX.Y.Z）。
+# Fork: this tag goes to `mine` and never to the read-only `origin`; the lanes are
+# in docs/releasing.en.md, and `pnpm release --check` prints this command line.
 # 首次发布继续使用仓库 Secrets 中的 NPM_TOKEN 鉴权；标签版本号必须与
 # package.json 的 version 一致。OIDC 仅用于生成 npm provenance。
 # After npm publish, the release job creates the GitHub Release with

@@ -737,6 +737,7 @@ guide owns detailed contracts such as the toolchain and verification matrix.
 
 | If you change | Keep these in sync |
 | --- | --- |
+| A push, package-release, or managed-runtime rule | `docs/releasing.en.md` owns it; keep the Git safety line in `AGENTS.md`, the `release-meta` doc in `docs/agent/map.json`, the header of `.github/workflows/publish.yml`, and the two fork blocks in `README.md` pointing at it |
 | A /settings setting (new, or changed text) | Written once in `src/settings/definitions.ts` (English label and help, kind, options; keys sorted); the Config schema lives in `src/dsh-adapter/index.ts`, runtime format/parse stays on the field in `src/dsh-adapter/plugin.ts`. `pnpm compile` generates `lib/settings.json`, shipped in the npm package, and the website's settings reference is built from it; `verify:settings` checks the definitions. Until that reference is live, the settings table in `docs/user-guide{,.en}.md` still needs its row |
 | Other plugin config or environment behavior | `src/dsh-adapter/index.ts`, runtime consumer, `cordis.patch.yml`, `cordis.yml` (comments: example values and essential semantics only), `README.md` |
 | Slash commands or shortcuts | `src/commands.ts`, `src/screens/Chat.tsx`, help/input components, relevant skill mapping/tests |
@@ -755,6 +756,12 @@ guide owns detailed contracts such as the toolchain and verification matrix.
 | Upstream validated-line bump | `src/dsh-adapter/contract.ts`, `src/dsh-adapter/host-contract.ts` (`HOST_REPLICA_VERSION`; after reviewing the replicas, `scripts/verify-host-contract.ts --snapshot` rewrites `host-replica.snapshot.json`), `src/dsh-adapter/oauth/`, both peer and dev ranges in `package.json`, `pnpm-workspace.yaml`, the upstream SHA in the `alpha-compat` job of `.github/workflows/ci.yml`, the primary-line assertion in `scripts/verify-upstream-contract.ts` (`verify-{alpha-source,patch-surface,web-coexistence}` read the expected version from `contract.ts`; CI sets `DSH_HARNESS_EXPECTED_VERSION` for the compatibility-line source check, and temporarily for the primary checkout while its upstream tag is missing), `patch-surface.snapshot.json`, `ADAPTER.md`, `docs/user-guide.en.md`; steps in the upgrade section of [ADAPTER.md](../ADAPTER.md) |
 
 ## Git And Release Safety
+
+This section keeps its upstream scope: it governs a change proposed to
+`ccch1mneyyy/dsh-TUI`. The fork's own shipping lanes — push to `mine`, the
+tag-driven package release, and the managed runtime switch — are owned by
+[releasing.en.md](releasing.en.md), which is also where `pnpm release --check`
+sends you before a tag exists. Fork work never pushes `origin`.
 
 - The worktree may contain another person's changes. Inspect `git status` and
   relevant diffs before editing, preserve unrelated changes, and never discard

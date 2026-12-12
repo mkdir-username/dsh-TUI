@@ -50,6 +50,7 @@ const GATES = [
   'verify:boundary',
   'verify:script-home-isolation',
   'verify:agent-map',
+  'verify:release-flow',
   'verify:agent-domain',
   'verify:contract',
   'verify:claude-contract',

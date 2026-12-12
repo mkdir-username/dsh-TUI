@@ -891,10 +891,16 @@
         "cordis.patch.yml",
         "presets",
         "tui-profile",
-        ".github"
+        ".github",
+        "docs/releasing.en.md"
       ],
-      "doc": "docs/contributing.en.md",
+      "doc": "docs/releasing.en.md",
       "gates": [
+        {
+          "cmd": "pnpm verify:release-flow",
+          "closure": "text",
+          "reason": "proves the release script's refusals against throwaway repositories, imports no source"
+        },
         {
           "cmd": "pnpm verify:patch-surface",
           "closure": "text",

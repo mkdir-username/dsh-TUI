@@ -121,7 +121,7 @@ if (previousValidated === undefined) {
     if (!(name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-')) || typeof range !== 'string') continue
     if (range.startsWith('workspace:')) continue
     if (!satisfies(previousValidated, range, { includePrerelease: true })) {
-      failures.push(`${name} peer ${range} no longer accepts the previous validated line ${previousValidated} — keep that line listed so its users can take this update (docs/contributing.en.md)`)
+      failures.push(`${name} peer ${range} no longer accepts the previous validated line ${previousValidated} — keep that line listed so its users can take this update (docs/releasing.en.md, "Release-line continuity")`)
     }
   }
 }

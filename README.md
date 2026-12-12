@@ -1412,6 +1412,10 @@ scripts. `lib/types/` is ignored generated output — edit `src/`, never `lib/`.
 - **Commits.** Atomic, English past tense, `type(scope): description`, no AI
   attribution. Stage explicit paths only. After verification, commit and push to
   `mine main`.
+- **Releases.** Tag-driven npm publication and the managed runtime switch are a
+  separate decision with their own authorization; `pnpm release --check` names
+  the lane and prints the commands. The rules live in
+  [docs/releasing.en.md](docs/releasing.en.md).
 - **Gates.** `pnpm verify:build` (boundaries, contracts, patch surface, plugin
   checks), `pnpm verify:boundary`, `pnpm verify:source-hygiene`,
   `pnpm verify:contract`, `pnpm verify:package`. Fork probes:
@@ -1434,11 +1438,9 @@ build or read the fork.
   `pnpm compile` output: `~/.dsh/profiles/dsh-tui/package.json` →
   `"@mkdir-username/dsh-tui": "link:$HOME/Docs/dsh-tui-fork"`.
 - A managed release runs from `~/.dsh/runtime/current`, not from the working tree:
-  `node ~/.dsh/bin/dsh-runtime.mjs prepare --candidate` compiles a candidate;
-  `proof --release <candidate> --out <proof.json> --acceptance stop-retry` accepts
-  it; `publish` takes `--expect-current`, `--expect-generation`, `--release` and
-  `--proof` and switches to the candidate; `status` and `rollback` are the way
-  back.
+  `node ~/.dsh/bin/dsh-runtime.mjs prepare --candidate` compiles a candidate and
+  `proof`/`publish` switch to it. The lane, the wrapper entry point and the
+  recovery are in [docs/releasing.en.md](docs/releasing.en.md).
 - Core patches (`bin.js` import guard, TLS guard, transport errors, plan-mode,
   working-directory recovery, the park seams) are applied by
   `~/.dsh/bin/patch-dsh-tui.sh` and friends, not by this repository. The parity
