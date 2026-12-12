@@ -8,6 +8,7 @@ import type { JobGroupFoldMode } from '../tuiDisplayPrefs.js'
 import { normalizeIdePath } from '../dsh-adapter/ide-channel.js'
 import type { TranscriptImage } from '../dsh-adapter/transcript-images.js'
 import type { DOMElement } from '../ink/dom.js'
+import { rowOffsets, type RowOffsetsScan } from '../screens/rowOffsets.js'
 import { Divider } from './design-system/Divider.js'
 import { UserPromptMessage } from './messages/UserPromptMessage.js'
 import { TeamMessageBubble } from './messages/TeamMessageBubble.js'
@@ -1048,18 +1049,22 @@ export function MessageList({
 
   const heightOf = (row: ChatRow): number =>
     heightsRef.current.get(row.id) ?? DEFAULT_ROW_HEIGHT
-  // Reused offsets buffer: the prefix-scan itself must run every render
-  // (heightsRef mutates in the measure effect), but the ARRAY need not be
-  // fresh — offsets never escapes this render scope. A new 3200-slot array
-  // per scroll tick was pure GC fodder.
-  const offsetsBufRef = React.useRef<number[]>([])
-  const offsets: number[] = offsetsBufRef.current
-  offsets.length = visibleRows.length
-  let total = 0
-  for (let i = 0; i < visibleRows.length; i++) {
-    offsets[i] = total
-    total += heightOf(visibleRows[i])
-  }
+  // Every render needs the running top of every row, but the sums can only move
+  // when a height was measured (heightsVersion) or the window was rebuilt
+  // (visGen): the buffer is reused and an unchanged pair of versions skips the
+  // per-row lookup entirely. A 12k-row session used to read 12k heights a frame
+  // for geometry that had not changed — scrolling made it worse, not streaming.
+  const rowOffsetsRef = React.useRef<RowOffsetsScan | undefined>(undefined)
+  const rowOffsetsScan = rowOffsets(
+    rowOffsetsRef.current,
+    visibleRows,
+    heightOf,
+    heightsVersionRef.current,
+    visGenRef.current,
+  )
+  rowOffsetsRef.current = rowOffsetsScan
+  const offsets = rowOffsetsScan.offsets
+  const total = rowOffsetsScan.total
 
   // Predict the anchor's signed offset delta before scanning the mount window.
   // A remeasured offscreen spacer must return its provisional shrink, not leave
@@ -1252,11 +1257,17 @@ export function MessageList({
   // Runs for non-sticky views; sticky mounts the tail anyway. Streaming
   // rows are skipped — THIS loop is the measured hot path of the
   // read-while-streaming stall (the streaming tail row sits below the
-  // window and invalidated per chunk).
-  for (let i = end; i < visibleRows.length; i++) {
+  // window and invalidated per chunk). Only the FURTHEST invalidated row
+  // matters: the window ends right after it, so the scan starts at the tail
+  // and stops at the first hit. Walking forward from the window end visited
+  // every remaining row on every frame to reach the same answer.
+  for (let i = visibleRows.length - 1; i >= end; i--) {
     if (visibleRows[i]!.streaming === true) continue
     const rowId = visibleRows[i]!.id
-    if (!heightsRef.current.has(rowId) && paintedOnceRef.current.has(rowId)) end = i + 1
+    if (!heightsRef.current.has(rowId) && paintedOnceRef.current.has(rowId)) {
+      end = i + 1
+      break
+    }
   }
   if (forceMountRowId !== undefined && forceMountRowId !== null) {
     const idx = visibleRows.findIndex(row => row.id === forceMountRowId)

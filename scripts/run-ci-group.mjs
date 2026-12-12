@@ -741,6 +741,10 @@ const GROUPS = {
     // revision that changes no row returns the same frozen array. Counted
     // probes, not a clock: "how many rows did this revision touch" is exact.
     ["verify-read-view-delta-cost", ['node', '--import', 'tsx/esm', 'scripts/verify-read-view-delta-cost.ts']],
+    // The mount window's prefix scan reads one height per row on every render;
+    // it may skip that only while the heights and the window are the same
+    // versions. The reference loop this helper replaced is counted beside it.
+    ["verify-row-offsets", ['node', '--import', 'tsx/esm', 'scripts/verify-row-offsets.ts']],
     // Memory across transcript sizes: the frame gate above cannot see the rows
     // themselves. Peak RSS is sampled by the gate from outside the reproducer so
     // the frame's own cpu/frame number keeps its meaning; the slope sits in the
