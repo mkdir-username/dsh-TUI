@@ -181,6 +181,44 @@ export async function resolvePersistedRoute(ctx: Context, sessionId: SessionId):
   }
 }
 
+/** The two facts a resume reads out of a persisted log. */
+export interface PersistedComposition {
+  /** The preset the session ran, or undefined when its log records none. */
+  readonly preset: string | undefined
+  /** The model route the session ran, or undefined when it never started a turn. */
+  readonly route: ModelRoute | undefined
+}
+
+/**
+ * Both recorded facts a resume needs. The preset and the route sit on the same
+ * event stream, and a resume asks for them back to back, so reading the log
+ * once for the pair is what keeps a long session's resume from decoding the
+ * same transcript twice: one full read of the heaviest session in the store is
+ * about a second of its resume.
+ *
+ * @param ctx - The plugin context (persistence lookup).
+ * @param sessionId - The persisted session to inspect.
+ * @returns Both recorded facts; unreadable or unrecorded answers are undefined.
+ */
+export async function resolvePersistedComposition(
+  ctx: Context,
+  sessionId: SessionId,
+): Promise<PersistedComposition> {
+  const persistence = ctx.get('sessionPersistence') as SessionReader | undefined
+  if (persistence === undefined) return { preset: undefined, route: undefined }
+  try {
+    const { meta, events } = await readPersistedSession(persistence, sessionId)
+    return {
+      preset: resolveRecordedPreset({ header: meta, events }),
+      route: recordedModelRoute(events),
+    }
+  } catch {
+    // A missing/corrupt artifact leaves resume itself to report the failure;
+    // the composition lookup must not mask it with a second, misleading error.
+    return { preset: undefined, route: undefined }
+  }
+}
+
 /**
  * Whether the host-layer `ask_user_question` tool must stay invisible to one
  * preset's model-facing catalog.

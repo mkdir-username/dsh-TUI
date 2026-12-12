@@ -119,7 +119,7 @@ import { DEFAULT_MODEL_ROUTE, explicitModelRoute, resolveModelRoute, resumeModel
 import type { ModelRoute } from '../modelRoute.js'
 import { migratePresetPref, presetOverrideFromEnv, readPresetPref } from '../presetPrefs.js'
 import { readEffortPref } from '../effortPrefs.js'
-import { composePreset, filterMinimalPresetTools, resolvePersistedPreset, resolvePersistedRoute, runningPresetOf } from './presets.js'
+import { composePreset, filterMinimalPresetTools, resolvePersistedComposition, runningPresetOf } from './presets.js'
 import { createFreshAgent, isUnstoredFreshSession } from './fresh-agent.js'
 import { ensurePackagedPresets } from './packaged-presets.js'
 import { registerBundledPresets } from './bundled-presets.js'
@@ -4141,9 +4141,9 @@ async function resolveAgent(
       // The resumed session keeps the preset its log records (last
       // `agent-preset/selected` wins over the creation header), never the
       // caller's current preference.
-      const persisted = await resolvePersistedPreset(ctx, resumeId)
-      const composed = await composePreset(ctx, persisted)
-      const recorded = await resolvePersistedRoute(ctx, resumeId)
+      const persisted = await resolvePersistedComposition(ctx, resumeId)
+      const composed = await composePreset(ctx, persisted.preset)
+      const recorded = persisted.route
       // The route this launch actually has an adapter for: a recorded direct
       // route (issue #30) whose provider this process did not register — the
       // Touch ID gate was not opened this time — must fall back before the

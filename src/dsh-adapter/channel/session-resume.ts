@@ -19,7 +19,7 @@ import {
 } from '../../sessionMounts.js'
 import { ensureLegacySessionEventTypes, healSessionDriftSources } from '../compat/index.js'
 import { snapshotLiveSessionEvents } from '../compat/liveSession.js'
-import { composePreset, resolvePersistedPreset, resolvePersistedRoute } from '../presets.js'
+import { composePreset, resolvePersistedComposition } from '../presets.js'
 import { createFreshAgent } from '../fresh-agent.js'
 import { attachSessionToWorkspace } from '../workspace.js'
 import { createDshSession, dshHandleOf } from '../backend/session.js'
@@ -185,9 +185,10 @@ export function createSessionResumeActions(
       if (healed.repaired > 0) {
         deps.notify(t('resume-drift-healed', { count: healed.repaired }), { color: 'warning', timeoutMs: 8000 })
       }
-      const composed = await composePreset(ctx, await resolvePersistedPreset(ctx, SessionId(sessionId)))
+      const recorded = await resolvePersistedComposition(ctx, SessionId(sessionId))
+      const composed = await composePreset(ctx, recorded.preset)
       const explicitRoute = explicitModelRoute({ provider: options.configuredProvider, model: options.configuredModel })
-      const persistedRoute = await resolvePersistedRoute(ctx, SessionId(sessionId))
+      const persistedRoute = recorded.route
       let candidate: AgentSession
       try {
         candidate = await deps.binding.prepare(adoption, async () => createDshSession(ctx, await agents.resume({

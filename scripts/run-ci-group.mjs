@@ -728,6 +728,10 @@ const GROUPS = {
     // 12000 rows. The budget (and the near-flat target) sits in the gate's own
     // baseline beside it, so a per-row cost term cannot slip back.
     ["verify-frame-cost", ['node', 'scripts/verify-frame-cost.mjs']],
+    // A resume reads the log once for the preset and the model route it records.
+    // The two lookups sit next to each other in both resume paths; the second
+    // full decode of a 29 MB transcript cost a second of the resume.
+    ["verify-resume-composition", ['node', '--import', 'tsx/esm', 'scripts/verify-resume-composition.ts']],
     // Memory across transcript sizes: the frame gate above cannot see the rows
     // themselves. Peak RSS is sampled by the gate from outside the reproducer so
     // the frame's own cpu/frame number keeps its meaning; the slope sits in the
