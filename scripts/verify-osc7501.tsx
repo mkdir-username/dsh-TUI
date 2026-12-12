@@ -396,15 +396,15 @@ const flush = async (): Promise<void> => { await new Promise<void>(resolve => se
 
   set(statusInput({ working: true }))
   await flush()
-  set(statusInput({ turnOutcome: 'completed' }))
+  set(statusInput({ liveTurnEnds: 1, turnOutcome: 'completed' }))
   await flush()
   const after = reports()
   assert.equal(after.at(-1), 'state=done:app=dsh-tui:title=c2Vzcw==')
-  console.log('  ok - working falling edge reports done')
+  console.log('  ok - a live turn end reports done')
 
   set(statusInput({ working: true }))
   await flush()
-  set(statusInput({ turnOutcome: 'error' }))
+  set(statusInput({ liveTurnEnds: 1, turnOutcome: 'error' }))
   await flush()
   assert.equal(reports().at(-1), 'state=error:app=dsh-tui:title=c2Vzcw==')
   console.log('  ok - error outcome reports error')
@@ -412,14 +412,14 @@ const flush = async (): Promise<void> => { await new Promise<void>(resolve => se
   set(statusInput({ turnOutcome: 'error' }, { kind: 'question', message: 'Idle plugin prompt' }))
   await flush()
   assert.match(reports().at(-1)!, /^state=blocked:/)
-  set(statusInput({ turnOutcome: 'error' }))
+  set(statusInput({ liveTurnEnds: 1, turnOutcome: 'error' }))
   await flush()
   assert.equal(reports().at(-1), 'state=error:app=dsh-tui:title=c2Vzcw==')
   console.log('  ok - closing an idle dialog restores the same live turn result')
 
   set(statusInput({ working: true }))
   await flush()
-  set(statusInput({ turnOutcome: 'interrupted' }))
+  set(statusInput({ liveTurnEnds: 1, turnOutcome: 'interrupted' }))
   await flush()
   assert.equal(reports().at(-1), 'state=idle:app=dsh-tui:title=c2Vzcw==')
   console.log('  ok - an interrupted turn reports idle, not done')
@@ -474,10 +474,10 @@ const flush = async (): Promise<void> => { await new Promise<void>(resolve => se
   const { instance, set, reports } = mountHook(statusInput())
   await flush()
 
-  // A turn ran and finished in session 1: the latch is armed, `done` is right.
+  // A turn ran and finished in session 1: a live end armed the latch, `done` is right.
   set(statusInput({ working: true }))
   await flush()
-  set(statusInput({ turnOutcome: 'completed' }))
+  set(statusInput({ liveTurnEnds: 1, turnOutcome: 'completed' }))
   await flush()
   assert.equal(reports().at(-1), 'state=done:app=dsh-tui:title=c2Vzcw==')
 
@@ -497,10 +497,10 @@ const flush = async (): Promise<void> => { await new Promise<void>(resolve => se
   // The latch is per-session: session 2's own falling edge still reports done.
   set(statusInput({ working: true, sessionTitle: 'other', sessionId: 's2' }))
   await flush()
-  set(statusInput({ turnOutcome: 'completed', sessionTitle: 'other', sessionId: 's2' }))
+  set(statusInput({ liveTurnEnds: 1, turnOutcome: 'completed', sessionTitle: 'other', sessionId: 's2' }))
   await flush()
   assert.equal(reports().at(-1), 'state=done:app=dsh-tui:title=b3RoZXI=')
-  console.log('  ok - the new session still reports its own done on the falling edge')
+  console.log('  ok - the new session still reports its own done on a live turn end')
 
   instance.unmount()
 }
@@ -589,10 +589,12 @@ const flush = async (): Promise<void> => { await new Promise<void>(resolve => se
   }
 
   // Binding settles replay rows, but a resumed backend can still be running.
+  // Since the channel raises its working state from the session status, the
+  // projection says working too — the phase, not the replayed rows, decides.
   const activeResume = mountProjection([], [{ type: 'session.status', status: 'running' }])
   await flush()
   check('a running resumed session reports working after its history projection is settled', () => {
-    assert.equal(activeResume.rig.state.working, false)
+    assert.equal(activeResume.rig.state.working, true)
     assert.equal(activeResume.reports().at(-1), 'state=working:app=dsh-tui:title=c2Vzcw==')
   })
   await activeResume.fold([

@@ -42,11 +42,12 @@ export function useTerminalTitleText(channel: TabTitleChannel): string {
   // `status === 'running'` counts like `working`: both report the same live
   // turn (the OSC 7501 hook reads them the same way), and a tab saying "at
   // rest" while the terminal's own status record says "working" is wrong twice.
+  // Neither one arms the latch, though: it answers "has this tab run a turn
+  // here", and a phase claim is not a turn.
   const working = channel.working || channel.status === 'running'
   const folded = foldTurnLatch(latchRef.current, {
     sessionId: channel.sessionId,
     generation: channel.agentBindingGeneration,
-    working,
     liveTurnEnds: channel.liveTurnEnds ?? 0,
   })
   // Written after the render: a render only ever READS the latch, and folding a

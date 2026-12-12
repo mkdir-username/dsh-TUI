@@ -28,9 +28,15 @@ export function createTurnLatch(sessionId: string, generation: number): TurnLatc
 export interface TurnLatchInput {
   readonly sessionId: string
   readonly generation: number
-  /** A turn is running (the backend may still be settling it). */
-  readonly working: boolean
-  /** Turn ends seen live since the session was adopted. */
+  /**
+   * Turn ends seen live since the session was adopted.
+   *
+   * Deliberately NOT the channel's `working`: the channel raises that state
+   * from the session status, so a resumed backend that merely reports
+   * `running` and then `idle` would arm the latch without a single turn
+   * having run here — and the persisted outcome of its last turn would be
+   * reported as a fresh `done`.
+   */
   readonly liveTurnEnds: number
 }
 
@@ -51,6 +57,6 @@ export function foldTurnLatch(
 ): { latch: TurnLatch; reset: boolean } {
   const reset = previous.sessionId !== input.sessionId || previous.generation !== input.generation
   const base = reset ? createTurnLatch(input.sessionId, input.generation) : previous
-  const sawTurn = base.sawTurn || input.working || input.liveTurnEnds > 0
+  const sawTurn = base.sawTurn || input.liveTurnEnds > 0
   return { latch: sawTurn === base.sawTurn ? base : { ...base, sawTurn }, reset }
 }

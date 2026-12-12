@@ -106,7 +106,7 @@ export function useProgramStatus(input: ProgramStatusInput): void {
 
     // Adopting a different session starts a fresh latch; the projected
     // outcome now describes that session's past, not work observed in this one.
-    const folded = foldTurnLatch(latchRef.current, { sessionId, generation: agentBindingGeneration, working, liveTurnEnds })
+    const folded = foldTurnLatch(latchRef.current, { sessionId, generation: agentBindingGeneration, liveTurnEnds })
     latchRef.current = folded.latch
     if (folded.reset) lastReportRef.current = undefined
 

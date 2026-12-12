@@ -158,34 +158,36 @@ check('only unsettled children count', () => {
 check('a fresh latch has seen nothing', () => {
   const latch = createTurnLatch('s1', 0)
   assert.deepEqual(latch, { sessionId: 's1', generation: 0, sawTurn: false })
-  const { latch: folded, reset } = foldTurnLatch(latch, { sessionId: 's1', generation: 0, working: false, liveTurnEnds: 0 })
+  const { latch: folded, reset } = foldTurnLatch(latch, { sessionId: 's1', generation: 0, liveTurnEnds: 0 })
   assert.equal(reset, false)
   assert.equal(folded.sawTurn, false)
   assert.equal(folded, latch, 'an unchanged fold returns the same object')
 })
 
-check('a live turn marks the latch, and so does a live turn end', () => {
+check('a live turn end marks the latch', () => {
   const latch = createTurnLatch('s1', 0)
-  assert.equal(foldTurnLatch(latch, { sessionId: 's1', generation: 0, working: true, liveTurnEnds: 0 }).latch.sawTurn, true)
-  assert.equal(foldTurnLatch(latch, { sessionId: 's1', generation: 0, working: false, liveTurnEnds: 1 }).latch.sawTurn, true)
+  const armed = foldTurnLatch(latch, { sessionId: 's1', generation: 0, liveTurnEnds: 1 })
+  assert.equal(armed.latch.sawTurn, true)
+  assert.equal(armed.reset, false)
 })
 
 check('a switched session or a rebind starts a fresh latch', () => {
-  const seen = foldTurnLatch(createTurnLatch('s1', 0), { sessionId: 's1', generation: 0, working: true, liveTurnEnds: 0 }).latch
+  const seen = foldTurnLatch(createTurnLatch('s1', 0), { sessionId: 's1', generation: 0, liveTurnEnds: 1 }).latch
   assert.equal(seen.sawTurn, true)
-  const switched = foldTurnLatch(seen, { sessionId: 's2', generation: 0, working: false, liveTurnEnds: 0 })
+  const switched = foldTurnLatch(seen, { sessionId: 's2', generation: 0, liveTurnEnds: 0 })
   assert.equal(switched.reset, true)
   assert.equal(switched.latch.sawTurn, false)
   assert.equal(switched.latch.sessionId, 's2')
-  const rebound = foldTurnLatch(seen, { sessionId: 's1', generation: 1, working: false, liveTurnEnds: 0 })
+  const rebound = foldTurnLatch(seen, { sessionId: 's1', generation: 1, liveTurnEnds: 0 })
   assert.equal(rebound.reset, true)
   assert.equal(rebound.latch.sawTurn, false)
 })
 
 check('a resumed session carries no work into the latch', () => {
-  // History replay sets `working = false` and a bind-zeroes `liveTurnEnds`; the
+  // A bind zeroes `liveTurnEnds`, and the session status only raises the
+  // channel's working flag — it is not evidence that a turn ran here. The
   // folded answer must stay neutral even though the session has turns in its log.
-  const { latch } = foldTurnLatch(createTurnLatch('resumed', 3), { sessionId: 'resumed', generation: 3, working: false, liveTurnEnds: 0 })
+  const { latch } = foldTurnLatch(createTurnLatch('resumed', 3), { sessionId: 'resumed', generation: 3, liveTurnEnds: 0 })
   assert.equal(terminalTitleState({ working: false, waitingOnChild: false, liveChildren: 0, sawTurn: latch.sawTurn }), 'neutral')
 })
 
