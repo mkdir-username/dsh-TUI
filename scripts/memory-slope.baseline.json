@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "turnsSmall": 750,
+  "turnsLarge": 3000,
+  "rowsSmall": 3000,
+  "rowsLarge": 12000,
+  "slopeKbPer1000Rows": 9722.67,
+  "note": "placeholder until the first measured run: peak RSS sampled from outside the repro (ps -o rss= at 100ms), cheapest of three interleaved pairs per size. The audit of 2026-12-12 measured 4900-9200 KB per 1000 rows by hand, so the recorded slope is the middle of that range until UPDATE_BASELINE=1 records a real run."
+}

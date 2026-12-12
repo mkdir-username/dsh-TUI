@@ -728,6 +728,12 @@ const GROUPS = {
     // 12000 rows. The budget (and the near-flat target) sits in the gate's own
     // baseline beside it, so a per-row cost term cannot slip back.
     ["verify-frame-cost", ['node', 'scripts/verify-frame-cost.mjs']],
+    // Memory across transcript sizes: the frame gate above cannot see the rows
+    // themselves. Peak RSS is sampled by the gate from outside the reproducer so
+    // the frame's own cpu/frame number keeps its meaning; the slope sits in the
+    // baseline beside the script.
+    ["verify-memory-slope", ['node', 'scripts/verify-memory-slope.mjs']],
+
 // 会话标题回归：选择器标题宽容读取（带未标记第三方事件的日志
 // 不能让标题退化成目录名），/rename 的最后一条 session/title 优先。
     ["verify-session-titles", ['node', 'scripts/verify-session-titles.mjs']],
