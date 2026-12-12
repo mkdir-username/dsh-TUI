@@ -80,8 +80,15 @@ samples per size:
 | --- | --- | --- |
 | before the read-projection fix | 0.789 | 1.83 |
 | after it | 0.589 | 1.74 |
-| after resuming the last-user-row scan | **0.511** | 1.49 |
+| after resuming the last-user-row scan | 0.511 (quiet host) / 1.056 (host load 19.5) | 1.49 |
 | target | **0.25** | not judged |
+
+The slope's noise band is wider than this fix's effect: the same tree measured
+0.511 and then 1.056 while another workload held the machine at load average
+19.5, and the estimator cannot cancel a load that differs between the two sizes.
+The proof for such a fix is therefore the visit count, not the wall number: the
+scan went from 3001 element reads per frame on an unchanged 3000-row transcript
+to 2, and the slope gate remains the regression ceiling it can honestly be.
 
 Several passes over the whole transcript ran on every frame, each one standing
 in for a recomputation of the window. They were not accidents, so they are
@@ -105,7 +112,7 @@ a regression of a few percent.
 | --- | --- | --- | --- |
 | Drift healer | **fixed in TS** | 3547 → 503 ms; resume 15.1 → 7.9 s | PTY probe, A/B on a release clone |
 | Log read on resume | **fixed in TS** | one read of three; ~1000 ms saved per resume | `opens` counter, read decomposition |
-| Per-row frame term | **in progress in TS** | slope 0.789 → 0.511, target 0.25 | frame gate, paired samples |
+| Per-row frame term | **in progress in TS** | 3001 → 2 row reads per frame at one site; slope 0.789 → 0.511 quiet, 1.056 under load, target 0.25 | frame gate, element-read counter |
 | Layout | **stays TS** | 245 ms of a 4737 ms synthetic open (5.2 %); yoga 0.2 % self in the hot frame | CPU profile inside the measurement window |
 | linkify | **stays TS** | 0.3 % self on 12k unchanged rows | CPU profile |
 | Row container | **stays TS** | rows are memoized already; the cost was visiting them, not rendering them | profile attribution 3.6 → 11.2 % |
@@ -126,9 +133,10 @@ native paths to win anything.
   long-session degradation, measured, fixed, and gated.
 - **20–30 % against the best TS alternative: not claimed.** No rewrite was
   attempted, so there is no TS-alternative baseline to compare against; what
-  exists is the slope falling from 0.789 to 0.511 with the target at 0.25.
-- **The per-row frame term is not gone.** Two of the passes listed in the plan
-  are fixed; the rest are open, and the gate still reports `target missed`.
+  exists is per-site work proven by counters (3001 → 2 row reads per frame) and a
+  slope whose noise band, on a shared machine, is wider than one fix's effect.
+- **The per-row frame term is not gone.** One of the passes listed in the plan
+  is fixed; the rest are open, and the gate still reports `target missed`.
 
 ## What is not measured
 
