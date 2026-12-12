@@ -732,6 +732,10 @@ const GROUPS = {
     // The two lookups sit next to each other in both resume paths; the second
     // full decode of a 29 MB transcript cost a second of the resume.
     ["verify-resume-composition", ['node', '--import', 'tsx/esm', 'scripts/verify-resume-composition.ts']],
+    // The frame's own scan for the last user row resumes where the previous
+    // frame stopped: a full pass per frame made a frame's cost follow the
+    // session's length. The counter is the assertion, not the clock.
+    ["verify-last-user-row", ['node', '--import', 'tsx/esm', 'scripts/verify-last-user-row.ts']],
     // Memory across transcript sizes: the frame gate above cannot see the rows
     // themselves. Peak RSS is sampled by the gate from outside the reproducer so
     // the frame's own cpu/frame number keeps its meaning; the slope sits in the

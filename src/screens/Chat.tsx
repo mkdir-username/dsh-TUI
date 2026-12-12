@@ -10,6 +10,7 @@ import { envThemeOverride } from '../components/design-system/ThemeProvider.js'
 import { resolveBrand, setActiveBrand } from '../branding.js'
 import { hasPath } from '../dsh-adapter/settingsEditor.js'
 import { planReload, type ReloadKind } from '../reload.js'
+import { lastUserRowId as scanLastUserRowId, type LastUserRowScan } from './lastUserRow.js'
 import { AlternateScreen, Box, Image, Text, InputCaret, useInput, useApp, useStdin, ScrollBox, type Key, type ScrollBoxHandle, useTheme, useTerminalSize } from '../ui.js'
 import * as tuiKit from '../ui.js'
 import { usePageInset } from '../components/PageMargin.js'
@@ -1610,7 +1611,14 @@ export function Chat({
   // The user starts a new message → the auto recap has served its purpose
   // (catching them up) and bows out. A newer user row is the signal; the
   // assistant's own streamed rows (and a teammate's message) don't count.
-  const lastUserRowId = channel.rows.filter(row => row.kind === 'user' && row.label !== 'team-message').at(-1)?.id ?? -1
+  // The scan resumes where the previous frame stopped: filtering the whole
+  // transcript for one id made every frame pay for the session's length.
+  const lastUserScanRef = React.useRef<LastUserRowScan | undefined>(undefined)
+  const lastUserRowId = React.useMemo(() => {
+    const scan = scanLastUserRowId(channel.rows, lastUserScanRef.current)
+    lastUserScanRef.current = scan
+    return scan.id
+  }, [channel.rows, channel.rows.length])
   React.useEffect(() => {
     if (
       recap !== null &&
