@@ -24,10 +24,6 @@ const ZSTD_MAGIC = 0xfd2fb528
 /** Logs already found clean in this process, keyed by path + bytes + mtime. */
 const cleanLogs = new Set<string>()
 
-/** Non-empty physical lines of one zstd frame. */
-const frameLines = (frame: Buffer): string[] =>
-  zstdDecompressSync(frame).toString('utf8').split('\n').filter(line => line.length > 0)
-
 export interface DriftHealResult {
   readonly repaired: number
   readonly backup?: string
@@ -150,43 +146,49 @@ export async function repairDriftSourcesInLog(log: string): Promise<DriftHealRes
   if (!guard.held) return { repaired: 0, skipped: guard.reason }
   try {
     let buf: Buffer
-    try { buf = readFileSync(log) } catch { return { repaired: 0, skipped: 'absent' } }
+    let mtimeMs: number
+    // The stat belongs inside this try: a file that vanished between the read
+    // and the stat must report "absent", not throw out of a heal whose contract
+    // is to never be the first thrower.
+    try {
+      buf = readFileSync(log)
+      mtimeMs = statSync(log).mtimeMs
+    } catch { return { repaired: 0, skipped: 'absent' } }
     // Same bytes as a previous clean pass cannot have grown a drift row, so a
     // second call in one process repeats no decode: resume reaches the healer
     // through three doors and only the first has anything to do.
-    const memoKey = `${log}:${buf.length}:${statSync(log).mtimeMs}`
+    const memoKey = `${log}:${buf.length}:${mtimeMs}`
     if (cleanLogs.has(memoKey)) return { repaired: 0, skipped: 'unchanged' }
     let parts: { frames: Buffer[]; plaintext?: string[] }
     try { parts = physicalLines(buf) } catch { return { repaired: 0, skipped: 'undecodable' }
     }
-    // Scan before rewriting: recompressing every frame and only then asking
-    // `repaired === 0` cost 713 ms of zstd on a healthy 50k-frame log, all of
-    // it discarded. The scan keeps the decode, drops the encode.
-    const pending = parts.plaintext !== undefined
-      ? rewriteLines(parts.plaintext).repaired
-      : parts.frames.reduce((n, frame) => n + rewriteLines(frameLines(frame)).repaired, 0)
-    if (pending === 0) {
-      cleanLogs.add(memoKey)
-      return { repaired: 0, skipped: 'clean' }
-    }
+    // One pass, not two: the scan that answers "was anything repaired" is the
+    // same pass that builds the output, and a frame with nothing to repair keeps
+    // its original bytes. Recompressing every frame and discarding it cost 713
+    // ms of zstd on a healthy 50k-frame log.
     let repaired = 0
     const chunks: Buffer[] = []
     if (parts.plaintext !== undefined) {
       const { out, repaired: n } = rewriteLines(parts.plaintext)
-      repaired = n
-      if (repaired > 0) chunks.push(Buffer.from(out.join('\n') + '\n'))
+      if (n > 0) {
+        repaired = n
+        chunks.push(Buffer.from(out.join('\n') + '\n'))
+      }
     } else {
       for (const frame of parts.frames) {
         const text = zstdDecompressSync(frame).toString('utf8')
         const lines = text.split('\n').filter(line => line.length > 0)
         const { out, repaired: n } = rewriteLines(lines)
+        if (n === 0) { chunks.push(frame); continue }
         repaired += n
         // Frame boundaries survive: the bounded reader caps per-frame output.
-        const body = out.join('\n') + (text.endsWith('\n') ? '\n' : '')
-        chunks.push(zstdCompressSync(Buffer.from(body)))
+        chunks.push(zstdCompressSync(Buffer.from(out.join('\n') + (text.endsWith('\n') ? '\n' : ''))))
       }
     }
-    if (repaired === 0) return { repaired: 0 }
+    if (repaired === 0) {
+      cleanLogs.add(memoKey)
+      return { repaired: 0, skipped: 'clean' }
+    }
     const backup = log + BACKUP_SUFFIX
     if (!existsSync(backup)) writeFileSync(backup, buf)
     const staged = log + '.tmp-drift-repair'

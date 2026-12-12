@@ -8,10 +8,12 @@
  *
  * Both directions are asserted: a clean log reports `clean` and keeps its
  * bytes, a log that really carries a source-less drift row is still repaired.
+ * A third case covers the memo's own failure mode: the same path with new bytes
+ * (a drift row appended between two calls) must be healed, not skipped.
  *
  * Run: node --import tsx/esm scripts/verify-drift-repair-clean.tsx
  */
-const [assertModule, { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync }, { tmpdir }, { join }, { zstdCompressSync }, { repairDriftSourcesInLog, scanDriftSourcesInLog }, { RELEASE_DRIFT_HEADING }] = await Promise.all([
+const [assertModule, { mkdtempSync, readFileSync, rmSync, writeFileSync, appendFileSync, existsSync }, { tmpdir }, { join }, { zstdCompressSync }, { repairDriftSourcesInLog, scanDriftSourcesInLog }, { RELEASE_DRIFT_HEADING }] = await Promise.all([
   import('node:assert/strict'), import('node:fs'), import('node:os'), import('node:path'),
   import('node:zlib'), import('../src/dsh-adapter/compat/driftSourceRepair.js'),
   import('../src/dsh-adapter/release-drift.js'),
@@ -47,6 +49,15 @@ try {
   console.log(`clean second ${JSON.stringify(second)}`)
   assert.equal(second.repaired, 0)
   assert.equal(second.skipped, 'unchanged', 'a second pass over untouched bytes repeats no work')
+
+  // The memo is keyed on the file's bytes, not on the session: a log that grew a
+  // drift row between two calls must not be skipped. A key that ignored length
+  // or mtime would answer `unchanged` here and leave the row unhealed.
+  appendFileSync(cleanLog, frame([driftRow(99)]))
+  const afterAppend = await repairDriftSourcesInLog(cleanLog)
+  console.log(`clean+drift  ${JSON.stringify(afterAppend)}`)
+  assert.equal(afterAppend.repaired, 1, 'a log that changed between calls is healed again')
+  assert.deepEqual(scanDriftSourcesInLog(cleanLog), [], 'the appended source-less row is repaired')
 
   const driftLog = join(dir, 'drift.v4.jsonl.zstd')
   writeFileSync(driftLog, Buffer.concat([
