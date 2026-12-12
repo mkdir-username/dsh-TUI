@@ -66,9 +66,25 @@ function makeEvents(turns = 2): Array<Record<string, unknown>> {
 }
 const stubAgentCtx = { on: () => () => {} }
 function makeAgent(id: string, sessionEvents: readonly unknown[] = [], onSnapshot?: () => void) {
+  // Quiescence follows the same signal the channel reads: a stub that is not
+  // running has nothing to settle, and one that is running settles when the
+  // scenario parks it. `whenIdle` is a real Agent surface the compaction cycle
+  // awaits, so a stub without it fails the whole cycle on a TypeError.
+  let status = 'idle'
+  const idleWaiters = new Set<() => void>()
   return {
     id,
-    status: 'idle',
+    get status() { return status },
+    set status(next: string) {
+      status = next
+      if (next === 'running') return
+      for (const resolve of [...idleWaiters]) resolve()
+      idleWaiters.clear()
+    },
+    whenIdle(): Promise<void> {
+      if (status !== 'running') return Promise.resolve()
+      return new Promise<void>(resolve => { idleWaiters.add(resolve) })
+    },
     session: {
       id,
       seq: sessionEvents.length,
