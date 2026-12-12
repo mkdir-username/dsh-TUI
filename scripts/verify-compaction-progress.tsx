@@ -83,9 +83,25 @@ function makeEvents(turns = 2) {
 }
 const stubAgentCtx = { on: () => () => {} }
 function makeAgent(id, sessionEvents) {
+  // The compaction cycle awaits `whenIdle` on a real Agent; a stub without it
+  // fails the whole cycle on a TypeError and every row check reads as "no row".
+  // Quiescence follows the same signal the channel reads: not running means
+  // nothing is left to settle.
+  let status = 'idle'
+  const idleWaiters = new Set()
   return {
     id,
-    status: 'idle',
+    get status() { return status },
+    set status(next) {
+      status = next
+      if (next === 'running') return
+      for (const resolve of [...idleWaiters]) resolve()
+      idleWaiters.clear()
+    },
+    whenIdle() {
+      if (status !== 'running') return Promise.resolve()
+      return new Promise(resolve => { idleWaiters.add(resolve) })
+    },
     session: { id: `s-${id}`, seq: sessionEvents.length, events: sessionEvents, header: {} },
     ctx: stubAgentCtx,
     followup() {},
